@@ -12,6 +12,14 @@ La specifica completa è in [`docs/DESIGN_DOC.md`](docs/DESIGN_DOC.md), le decis
 - Node 26 (versione in `.nvmrc`)
 - Docker e Supabase CLI (per il database locale: `supabase start`)
 
+## Configurazione locale
+
+1. `supabase start`, poi `supabase status -o env`.
+2. Copia `.env.example` in `.env.local` e compila `NEXT_PUBLIC_SUPABASE_URL` (API_URL),
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_SECRET_KEY` con i valori dello stack locale.
+3. L'unico utente si crea dalla dashboard di Supabase (Studio locale): nell'app non c'è registrazione.
+   Le email di reset password in locale si leggono in Mailpit (indirizzo in `supabase status`).
+
 ## Comandi
 
 | Comando | Cosa fa |
@@ -26,4 +34,4 @@ La specifica completa è in [`docs/DESIGN_DOC.md`](docs/DESIGN_DOC.md), le decis
 
 ## Stato
 
-Fase 0 · Fondamenta: progetto e strumenti pronti; database, login e deploy in arrivo.
+Fase 0 · Fondamenta: progetto, database e login (email e password, reset via email) pronti; deploy in arrivo.

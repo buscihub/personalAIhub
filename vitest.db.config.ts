@@ -3,7 +3,12 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 // Keys of `supabase status -o json` that the db tests need (names as printed by CLI 3.x).
-const REQUIRED_KEYS = ["API_URL", "PUBLISHABLE_KEY", "SECRET_KEY"] as const;
+const REQUIRED_KEYS = [
+  "API_URL",
+  "PUBLISHABLE_KEY",
+  "SECRET_KEY",
+  "MAILPIT_URL",
+] as const;
 type LocalStatus = Record<(typeof REQUIRED_KEYS)[number], string>;
 
 function supabaseCliVersion(): string {
@@ -81,6 +86,8 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_URL: status.API_URL,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: status.PUBLISHABLE_KEY,
       SUPABASE_SECRET_KEY: status.SECRET_KEY,
+      // Local mail catcher: the auth tests read the password-reset email from its API.
+      MAILPIT_URL: status.MAILPIT_URL,
     },
   },
 });

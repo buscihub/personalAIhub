@@ -251,6 +251,13 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
+# Password reset: same link as the cloud template (task 0.4), so the token_hash flow can be tried
+# locally with Mailpit. The cloud template must stay identical:
+# {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password/new
+[auth.email.template.recovery]
+subject = "Reimposta la password"
+content_path = "./supabase/templates/recovery.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"

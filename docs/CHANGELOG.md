@@ -7,6 +7,21 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-11-28 — 0.4 Login, sessione e protezione delle pagine
+
+- Login con email e password tramite server action (`app/login/`); nessuna pagina di registrazione e registrazione
+  pubblica disattivata in `supabase/config.toml`.
+- Reset password in due passi (`app/reset-password/`, `app/auth/confirm`): il link nell'email porta un `token_hash`
+  verificato dall'app; modello email in `supabase/templates/recovery.html`, lo stesso in locale e sul cloud.
+- Sessione persistente su ogni dispositivo, rinnovata da `proxy.ts`; client Supabase in `lib/db/supabase/`
+  (browser, server, proxy, env).
+- `requireUser()` in `lib/core/session.ts` legge l'utente con `getClaims()`; `lib/core/routes.ts` accetta solo
+  percorsi interni come destinazione dopo il login (protezione contro open redirect).
+- Cache Components e Partial Prefetching attivi in `next.config.ts` ([ADR-0008](adr/0008-cache-components.md)).
+- Log di autenticazione senza dati personali (niente email né token).
+- Test: `tests/app/` (login, reset, conferma, proxy), `tests/core/` (percorsi, sessione), `tests/db/auth.test.ts`
+  sullo stack locale.
+
 ## 2026-11-28 — 0.3 Supabase: cloud, CLI, ambiente locale e tipi
 
 - Progetto Supabase cloud creato (Free, eu-central-1). CLI Supabase 3.4.0 con configurazione ancora in
