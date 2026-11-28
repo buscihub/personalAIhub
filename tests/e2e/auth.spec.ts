@@ -72,6 +72,43 @@ test("first login: TOTP enrollment, then access; later logins ask for the code",
   await expect(homeGreeting(page, user)).toBeVisible();
 });
 
+test("/mfa/enroll: the form of a replaced QR code says to use the newest one", async ({
+  page,
+  context,
+}) => {
+  const user = await newUser("enroll-replaced");
+  await loginWithPassword(page, user);
+  await expect(page).toHaveURL(/\/mfa\/enroll$/);
+  const oldSecret = (await page
+    .getByTestId("totp-secret")
+    .textContent())!.trim();
+
+  // A second tab opens the enrollment again: the factor of the first tab is replaced.
+  const second = await context.newPage();
+  await second.goto("/mfa/enroll");
+  const newSecret = (await second
+    .getByTestId("totp-secret")
+    .textContent())!.trim();
+  expect(newSecret).not.toBe(oldSecret);
+
+  await submitCode(page, totpCode(oldSecret), "Attiva");
+  // (Next's route announcer is a role="alert" too: look for the message by its text.)
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "sostituito da uno più recente" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/mfa\/enroll$/);
+  expect(await factorsOf(user)).toEqual([
+    expect.objectContaining({ status: "unverified" }),
+  ]);
+
+  // The newest QR code works.
+  await submitCode(second, totpCode(newSecret), "Attiva");
+  await expect(second).toHaveURL(/\/$/);
+  await expect(homeGreeting(second, user)).toBeVisible();
+});
+
 test("a wrong code is refused at login", async ({ page }) => {
   const user = await newUser("wrong-code");
   const secret = await enrollVerifiedTotp(user);
@@ -98,6 +135,8 @@ test("an aal1 session (password only) reaches no protected page", async ({
     ["/", "/mfa/verify"],
     ["/reset-password/new", "/mfa/verify?next=%2Freset-password%2Fnew"],
     ["/inbox", "/mfa/verify?next=%2Finbox"],
+    ["/task", "/mfa/verify?next=%2Ftask"],
+    ["/revisioni", "/mfa/verify?next=%2Frevisioni"],
   ]) {
     await page.goto(path);
     expect(currentPath(page)).toBe(expected);

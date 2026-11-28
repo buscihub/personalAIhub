@@ -21,6 +21,7 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 
 const { confirmEnrollment, verifyMfa } = await import("@/app/mfa/actions");
+const { ENROLL_REPLACED_MESSAGE } = await import("@/app/mfa/messages");
 
 function form(fields: Record<string, string>) {
   const data = new FormData();
@@ -171,6 +172,33 @@ describe("confirmEnrollment", () => {
     );
     expect(state.error).toMatch(/ricarica la pagina/);
     expect(auth.mfa.challengeAndVerify).not.toHaveBeenCalled();
+  });
+
+  it("explains that the QR code was replaced when the form is from an older page", async () => {
+    // A reload or a second tab started a new enrollment: the pending factor is now another one.
+    auth.mfa.listFactors.mockResolvedValue(factorsAnswer([UNVERIFIED_TOTP]));
+    const state = await confirmEnrollment(
+      { error: null },
+      form({ code: "123456", factorId: "factor-of-the-older-page" }),
+    );
+    expect(state.error).toBe(ENROLL_REPLACED_MESSAGE);
+    expect(state.error).toMatch(/sostituito da uno più recente/);
+    expect(state.error).toMatch(/codice QR più recente/);
+    expect(state.error).not.toMatch(/scadut/);
+    expect(auth.mfa.challengeAndVerify).not.toHaveBeenCalled();
+  });
+
+  it("gives the same explanation when the factor disappears during the verification", async () => {
+    auth.mfa.listFactors.mockResolvedValue(factorsAnswer([UNVERIFIED_TOTP]));
+    auth.mfa.challengeAndVerify.mockResolvedValue({
+      data: null,
+      error: new AuthApiError("Factor not found", 404, "mfa_factor_not_found"),
+    });
+    const state = await confirmEnrollment(
+      { error: null },
+      form({ code: "123456", factorId: UNVERIFIED_TOTP.id }),
+    );
+    expect(state.error).toBe(ENROLL_REPLACED_MESSAGE);
   });
 
   it("rejects a wrong code", async () => {

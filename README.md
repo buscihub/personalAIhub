@@ -7,18 +7,30 @@ Next.js (App Router) · TypeScript · Tailwind CSS v4 · Supabase · Vercel.
 La specifica completa è in [`docs/DESIGN_DOC.md`](docs/DESIGN_DOC.md), le decisioni motivate in
 [`docs/adr/`](docs/adr/), la cronologia in [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
+URL di produzione previsto: **https://personal-a-ihub.vercel.app** (Vercel collegato al repo GitHub, con
+un'anteprima per ogni branch; deploy da verificare). Si entra solo con l'account esistente, password e codice di Google
+Authenticator: non c'è registrazione.
+
 ## Requisiti
 
 - Node 26 (versione in `.nvmrc`)
-- Docker e Supabase CLI (per il database locale: `supabase start`)
+- Docker (attivo) e Supabase CLI, per il database locale
 
-## Configurazione locale
+## Avvio in locale
 
-1. `supabase start`, poi `supabase status -o env`.
-2. Copia `.env.example` in `.env.local` e compila `NEXT_PUBLIC_SUPABASE_URL` (API_URL),
-   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `SUPABASE_SECRET_KEY` con i valori dello stack locale.
-3. L'unico utente si crea dalla dashboard di Supabase (Studio locale): nell'app non c'è registrazione.
-   Le email di reset password in locale si leggono in Mailpit (indirizzo in `supabase status`).
+1. `npm install`
+2. Avvia Docker, poi lo stack Supabase locale: `supabase start` (la prima volta scarica le immagini).
+3. `supabase status -o env` mostra i valori dello stack locale.
+4. Copia `.env.example` in `.env.local` e compila `NEXT_PUBLIC_SUPABASE_URL` (API_URL),
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (PUBLISHABLE_KEY) e `SUPABASE_SECRET_KEY` (SECRET_KEY) con i valori
+   dello stack **locale**. `.env.local` non va mai su Git; i valori del progetto cloud stanno solo nelle
+   variabili d'ambiente di Vercel.
+5. `npm run dev` e apri http://localhost:3000.
+6. L'unico utente si crea dalla dashboard di Supabase (Studio locale, indirizzo in `supabase status`): nell'app
+   non c'è registrazione. Al primo accesso l'app chiede di registrare il secondo fattore in Google
+   Authenticator. Le email di reset password in locale si leggono in Mailpit (indirizzo in `supabase status`).
+
+Per fermare lo stack: `supabase stop`.
 
 ## Comandi
 
@@ -29,10 +41,11 @@ La specifica completa è in [`docs/DESIGN_DOC.md`](docs/DESIGN_DOC.md), le decis
 | `npm run build` | build di produzione |
 | `npm run check` | lint, typecheck, formattazione e test: deve essere verde a ogni modifica |
 | `npm run test:db` | test sul database locale (richiede `supabase start`; non fa parte di `check`) |
-| `npm run test:e2e` | test Playwright di login e secondo fattore contro lo stack locale (richiede `supabase start` e, una volta, `npx playwright install chromium`; non fa parte di `check`) |
+| `npm run test:e2e` | test Playwright di login, secondo fattore e navigazione contro lo stack locale (richiede `supabase start` e, una volta, `npx playwright install chromium`; non fa parte di `check`) |
 | `npm run db:types` | rigenera `lib/db/database.types.ts` dallo stack locale |
 | `npm run format` | formatta il codice con Prettier |
 
 ## Stato
 
-Fase 0 · Fondamenta: progetto, database e login (email e password, reset via email) pronti; deploy in arrivo.
+Fase 0 · Fondamenta: progetto, database, login con secondo fattore (TOTP), reset via email, navigazione e
+pagine segnaposto (Oggi, Inbox, Task, Note, Calendario, Revisioni); deploy su Vercel da verificare.

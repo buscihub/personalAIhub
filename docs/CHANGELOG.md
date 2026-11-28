@@ -7,6 +7,21 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-11-28 — 0.6 Orario di Roma, layout e navigazione
+
+- `lib/core/time.ts`: fuso `Europe/Rome` (`APP_TIME_ZONE`), `today()`, `toRomeDate()`, `startOfRomeDay()` con `Intl`;
+  test in `tests/core/time.test.ts` anche sui cambi d'ora.
+- Gruppo di rotte `app/(organizzazione)/`: `layout.tsx` chiama `requireAal2()` e ogni pagina lo richiama da sé
+  (Oggi in `page.tsx`; le altre cinque tramite `components/layout/placeholder-page.tsx`).
+- Navigazione mobile-first in `components/nav/` (`app-nav.tsx`, `nav-links.tsx`, `sections.ts`, `logout-button.tsx`):
+  barra in basso su telefono, laterale da `md`; logout nella navigazione. Sei pagine segnaposto: Oggi, Inbox, Task,
+  Note, Calendario, Revisioni.
+- `app/globals.css`: token CSS strutturali (`border`, `accent-soft`, `focus`) con colori neutri di partenza.
+  `devIndicators` spostati in alto a sinistra in `next.config.ts` (solo sviluppo).
+- `/mfa/enroll`: messaggio "QR sostituito" in `app/mfa/messages.ts`.
+- Test: `tests/core/nav-sections.test.ts`; E2E `tests/e2e/navigation.spec.ts` su telefono e desktop.
+- Da verificare: push, anteprima Vercel e registrazione del fattore vero (Google Authenticator) sul dominio online.
+
 ## 2026-11-28 — 0.5 Secondo fattore TOTP obbligatorio
 
 - Registrazione e verifica del fattore in `app/mfa/enroll` e `app/mfa/verify` (server action in `app/mfa/actions.ts`);

@@ -11,6 +11,7 @@ import {
 import { requireUser } from "@/lib/core/session";
 import {
   ENROLL_ERRORS,
+  ENROLL_REPLACED_MESSAGE,
   INVALID_CODE_MESSAGE,
   UNAVAILABLE_MESSAGE,
   VERIFY_ERRORS,
@@ -67,8 +68,10 @@ export async function confirmEnrollment(
     redirect(mfaPathWithNext(MFA_VERIFY_PATH, next));
   }
   const factorId = String(formData.get("factorId") ?? "");
+  // Not (or no longer) a pending factor of this user: most often the one of an older page,
+  // replaced when /mfa/enroll was opened again.
   if (!factors.unverifiedIds.includes(factorId)) {
-    return { error: ENROLL_ERRORS.expired };
+    return { error: ENROLL_REPLACED_MESSAGE };
   }
 
   const result = await verifyTotpCode(factorId, code);

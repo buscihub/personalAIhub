@@ -43,3 +43,5 @@ di una sessione a un'altra.
   pagine, route handler e server action.
 - Caching di dati per utente (per esempio con `"use cache: private"` o con l'id utente come chiave) è
   rimandato: se servirà, si decide con un nuovo ADR.
+- Ogni pagina protetta chiama `requireAal2()` da sé; il layout è solo la prima barriera (in Next 16 il layout non
+  blocca il render della pagina e non si riesegue nelle navigazioni client).
