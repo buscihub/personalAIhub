@@ -347,7 +347,7 @@ verificato.
 **Fase 0 · Fondamenta**
 - [x] 0.1 Adozione del metodo officina: design doc dalle bozze, `.claude/officina.json`, CHANGELOG, ADR delle decisioni motivate, `scripts/check-task-docs.mjs`
 - [x] 0.2 Scaffold Next.js + TypeScript ("Hub personale"), Tailwind CSS v4 (ADR-0007), ESLint, Prettier, Vitest, script `check`; Node 26 LTS in `engines` e `.nvmrc` (aggiornare Node in locale)
-- [ ] 0.3 Supabase: nuovo progetto cloud (piano Free, eu-central-1), CLI, ambiente locale, tipi generati, script `db:types` e `test:db`
+- [x] 0.3 Supabase: nuovo progetto cloud (piano Free, eu-central-1), CLI, ambiente locale, tipi generati, script `db:types` e `test:db`
 - [ ] 0.4 Login con email + password (Supabase Auth), registrazione pubblica disattivata, reset password via email, sessione che resta attiva su ogni dispositivo, protezione delle pagine; decisione (ADR) su `cacheComponents`/`partialPrefetching` di Next 16, lasciati spenti nel task 0.2
 - [ ] 0.5 Secondo fattore TOTP obbligatorio (Supabase Auth MFA): registrazione del fattore, richiesta del codice al login, controllo `aal2` su pagine, route handler e server action; test della sessione `aal1` (D23)
 - [ ] 0.6 `lib/core/time.ts` con test; layout (navigazione mobile-first); deploy su Vercel collegato al repo GitHub, dominio `*.vercel.app`

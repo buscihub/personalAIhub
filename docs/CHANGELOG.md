@@ -7,6 +7,17 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-11-28 — 0.3 Supabase: cloud, CLI, ambiente locale e tipi
+
+- Progetto Supabase cloud creato (Free, eu-central-1). CLI Supabase 3.4.0 con configurazione ancora in
+  `supabase/config.toml` (la 3.x genera `config.jsonc`: migrazione quando la CLI smetterà di leggere il TOML).
+- Stack locale con porte 563xx (al posto delle 543xx di default) per convivere con altri stack Supabase locali.
+  PostgREST locale v16.6 contro v17.1 del cloud (l'immagine v17.1 non è pubblicata).
+- Dipendenze `@supabase/supabase-js` e `@supabase/ssr`; `.env.example` con URL, chiave pubblicabile e `SUPABASE_SECRET_KEY`.
+- Script `db:types` (genera `lib/db/database.types.ts` dallo stack locale) e `test:db` (`vitest.db.config.ts`:
+  legge le chiavi da `supabase status -o json` e rifiuta URL non locali).
+- `test:db` separato da `npm run check` e solo su stack locale; test di connessione in `tests/db/connection.test.ts`.
+
 ## 2026-11-27 — 0.2 Scaffold Next.js e strumenti
 
 - Scaffold Next.js 16.4.6 (App Router) con TypeScript e Tailwind CSS v4: `package.json` (`hub-personale`, `type: module`,

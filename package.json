@@ -12,9 +12,13 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run lint && npm run typecheck && npm run format:check && npm run test"
+    "test:db": "vitest run --config vitest.db.config.ts",
+    "check": "npm run lint && npm run typecheck && npm run format:check && npm run test",
+    "db:types": "supabase gen types typescript --local > lib/db/database.types.ts.tmp && mv lib/db/database.types.ts.tmp lib/db/database.types.ts && prettier --write lib/db/database.types.ts || { rm -f lib/db/database.types.ts.tmp; exit 1; }"
   },
   "dependencies": {
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.119.2",
     "next": "16.4.6",
     "react": "19.3.0",
     "react-dom": "19.3.0"

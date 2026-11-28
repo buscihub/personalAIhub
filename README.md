@@ -10,6 +10,7 @@ La specifica completa è in [`docs/DESIGN_DOC.md`](docs/DESIGN_DOC.md), le decis
 ## Requisiti
 
 - Node 26 (versione in `.nvmrc`)
+- Docker e Supabase CLI (per il database locale: `supabase start`)
 
 ## Comandi
 
@@ -19,6 +20,8 @@ La specifica completa è in [`docs/DESIGN_DOC.md`](docs/DESIGN_DOC.md), le decis
 | `npm run dev` | avvia l'app in locale su http://localhost:3000 |
 | `npm run build` | build di produzione |
 | `npm run check` | lint, typecheck, formattazione e test: deve essere verde a ogni modifica |
+| `npm run test:db` | test sul database locale (richiede `supabase start`; non fa parte di `check`) |
+| `npm run db:types` | rigenera `lib/db/database.types.ts` dallo stack locale |
 | `npm run format` | formatta il codice con Prettier |
 
 ## Stato

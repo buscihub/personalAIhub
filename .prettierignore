@@ -2,7 +2,6 @@
 .next/
 next-env.d.ts
 package-lock.json
-lib/db/database.types.ts
 
 # Documentation is formatted by hand (Italian prose, tables)
 *.md
@@ -10,3 +9,10 @@ lib/db/database.types.ts
 # Officina method files (template from the plugin, kept byte-for-byte)
 .claude/
 scripts/check-task-docs.mjs
+
+# Local tooling, not on git (MCP config written by the Supabase/Claude tools)
+.mcp.json
+
+# Supabase CLI state (link metadata, versions), not on git
+supabase/.temp/
+supabase/.branches/
