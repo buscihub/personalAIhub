@@ -1,6 +1,9 @@
 import { AuthApiError } from "@supabase/supabase-js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  VERIFIED_TOTP,
+  claimsAnswer,
+  factorsAnswer,
   fakeRedirect,
   fakeSupabaseAuth,
   redirectTarget,
@@ -93,11 +96,37 @@ describe("setNewPassword", () => {
     expect(auth.updateUser).not.toHaveBeenCalled();
   });
 
-  it("refuses two different passwords", async () => {
-    auth.getClaims.mockResolvedValue({
-      data: { claims: { sub: "u1", aal: "aal1" } },
-      error: null,
+  it("sends the aal1 recovery session to the TOTP code first (ADR-0009)", async () => {
+    // What /auth/confirm opens: a session that proved only the email address.
+    auth.getClaims.mockResolvedValue(claimsAnswer("aal1"));
+    auth.mfa.listFactors.mockResolvedValue(factorsAnswer([VERIFIED_TOTP]));
+    const target = await redirectTarget(() =>
+      setNewPassword(
+        { error: null },
+        form({ password: "New-password-123!", confirm: "New-password-123!" }),
+      ),
+    );
+    expect(target).toBe("/mfa/verify?next=%2Freset-password%2Fnew");
+    expect(auth.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("changes the password of an aal2 session and goes home", async () => {
+    auth.getClaims.mockResolvedValue(claimsAnswer("aal2"));
+    auth.updateUser.mockResolvedValue({ data: { user: {} }, error: null });
+    const target = await redirectTarget(() =>
+      setNewPassword(
+        { error: null },
+        form({ password: "New-password-123!", confirm: "New-password-123!" }),
+      ),
+    );
+    expect(target).toBe("/");
+    expect(auth.updateUser).toHaveBeenCalledWith({
+      password: "New-password-123!",
     });
+  });
+
+  it("refuses two different passwords", async () => {
+    auth.getClaims.mockResolvedValue(claimsAnswer("aal2"));
     const state = await setNewPassword(
       { error: null },
       form({ password: "New-password-123!", confirm: "Other-password-123!" }),
@@ -107,10 +136,8 @@ describe("setNewPassword", () => {
   });
 
   it("explains a refusal for a missing second factor (insufficient_aal)", async () => {
-    auth.getClaims.mockResolvedValue({
-      data: { claims: { sub: "u1", aal: "aal1" } },
-      error: null,
-    });
+    // Fallback only: the session passed requireAal2() but GoTrue still asks for aal2.
+    auth.getClaims.mockResolvedValue(claimsAnswer("aal2"));
     auth.updateUser.mockResolvedValue({
       data: { user: null },
       error: new AuthApiError(

@@ -2,8 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { requestPasswordReset, updatePassword } from "@/lib/core/auth";
-import { HOME_PATH } from "@/lib/core/routes";
-import { requireUser } from "@/lib/core/session";
+import { AFTER_RECOVERY_PATH, HOME_PATH } from "@/lib/core/routes";
+import { requireAal2 } from "@/lib/core/session";
 
 export type ResetRequestState = { sent: boolean };
 
@@ -24,18 +24,19 @@ const UPDATE_ERRORS = {
   weak_password:
     "Password troppo debole: almeno 12 caratteri, con minuscole, maiuscole, cifre e simboli.",
   same_password: "La nuova password deve essere diversa da quella attuale.",
+  // Only if the session lost aal2 between requireAal2() and the call (ADR-0009).
   insufficient_aal:
-    "Questo account ha la verifica in due passaggi: per cambiare la password la sessione deve aver verificato anche il secondo fattore. Da qui non è possibile completare il cambio.",
+    "Per cambiare la password serve di nuovo il codice del secondo fattore: ricarica la pagina e inseriscilo.",
   failed: "Non è stato possibile cambiare la password. Riprova.",
 } as const;
 
-// Needs the session opened by the recovery link (/auth/confirm), checked again here: a server
-// action is a public endpoint and does not inherit the page's check.
+// Needs the recovery session upgraded to aal2 with the TOTP code (ADR-0009), checked again
+// here: a server action is a public endpoint and does not inherit the page's check.
 export async function setNewPassword(
   _previous: NewPasswordState,
   formData: FormData,
 ): Promise<NewPasswordState> {
-  await requireUser();
+  await requireAal2(AFTER_RECOVERY_PATH);
 
   const password = String(formData.get("password") ?? "");
   const confirm = String(formData.get("confirm") ?? "");

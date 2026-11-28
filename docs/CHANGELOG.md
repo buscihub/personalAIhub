@@ -7,6 +7,18 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-11-28 — 0.5 Secondo fattore TOTP obbligatorio
+
+- Registrazione e verifica del fattore in `app/mfa/enroll` e `app/mfa/verify` (server action in `app/mfa/actions.ts`);
+  QR e segreto compaiono solo nella parte dinamica della pagina ([ADR-0008](adr/0008-cache-components.md)).
+- `requireAal2()` in `lib/core/session.ts` su pagine, server action e route protette: `aal` dai claims verificati di
+  `getClaims()`, fattori da `listFactors()`, mai dal cookie.
+- `proxy.ts` manda le sessioni `aal1` a `/mfa/verify`; il login porta al secondo passo.
+- Il reset password passa dal codice TOTP ([ADR-0009](adr/0009-recupero-con-secondo-fattore.md)).
+- Test: `tests/app/mfa-actions.test.ts`, `tests/app/require-aal2-endpoints.test.ts`, `tests/core/auth-mfa.test.ts`;
+  E2E Playwright in `tests/e2e/` su Supabase locale con codice generato da otpauth (`npm run test:e2e`, fuori da
+  `npm run check`).
+
 ## 2026-11-28 — 0.4 Login, sessione e protezione delle pagine
 
 - Login con email e password tramite server action (`app/login/`); nessuna pagina di registrazione e registrazione

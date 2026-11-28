@@ -1,5 +1,6 @@
-// Paths reachable without a session. Everything else needs a logged-in user (and, from task
-// 0.5, the second factor). /reset-password/new is NOT public: it needs the recovery session.
+// Paths reachable without a session. Everything else needs a logged-in user and, outside
+// /mfa/*, the second factor (aal2). /reset-password/new is NOT public: it needs the recovery
+// session upgraded to aal2 with the TOTP code (ADR-0009).
 const PUBLIC_PATHS = new Set(["/login", "/reset-password", "/auth/confirm"]);
 
 export const LOGIN_PATH = "/login";
@@ -7,12 +8,41 @@ export const HOME_PATH = "/";
 // Where /auth/confirm sends a valid recovery link, and where it sends a missing or invalid one.
 export const AFTER_RECOVERY_PATH = "/reset-password/new";
 export const INVALID_LINK_PATH = "/reset-password?errore=link";
+// Second factor: verification of the code (a verified factor exists) and first enrollment.
+export const MFA_VERIFY_PATH = "/mfa/verify";
+export const MFA_ENROLL_PATH = "/mfa/enroll";
+const MFA_PATHS = new Set([MFA_VERIFY_PATH, MFA_ENROLL_PATH]);
 
 // Exact match on purpose: no prefixes (so /login/extra or /reset-password/new stay protected)
 // and no trailing-slash variants. "/login/" is not public, which is fine: Next redirects it to
 // "/login" (trailingSlash is false by default) before the page renders.
 export function isPublicPath(pathname: string): boolean {
   return PUBLIC_PATHS.has(pathname);
+}
+
+// The second-factor pages: they need a user (aal1 is enough), not aal2. Exact match as above.
+export function isMfaPath(pathname: string): boolean {
+  return MFA_PATHS.has(pathname);
+}
+
+// Where to go once the second factor is done: an internal `next`, but never a second-factor
+// page or the login (they would only bounce back), otherwise the home page.
+export function afterMfaPath(next: string | null | undefined): string {
+  const path = safeNextPath(next);
+  const pathname = path.split(/[?#]/, 1)[0];
+  if (isMfaPath(pathname) || pathname === LOGIN_PATH) return HOME_PATH;
+  return path;
+}
+
+// URL of a second-factor page that brings the user back to `next` afterwards. The home page is
+// the default destination, so it is left out of the query.
+export function mfaPathWithNext(
+  page: typeof MFA_VERIFY_PATH | typeof MFA_ENROLL_PATH,
+  next: string | null | undefined,
+): string {
+  const target = afterMfaPath(next);
+  if (target === HOME_PATH) return page;
+  return `${page}?next=${encodeURIComponent(target)}`;
 }
 
 // Returns `next` only if it is an internal path of this app, otherwise `fallback`.

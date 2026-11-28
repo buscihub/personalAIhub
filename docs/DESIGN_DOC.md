@@ -245,6 +245,9 @@ giusta, il database garantisce il divieto.
 - **Registrazione chiusa:** la registrazione pubblica è disattivata in Supabase Auth; l'unico account si crea
   dalla dashboard di Supabase; la password si reimposta via email (D16). Nessuna pagina di registrazione
   nell'app.
+- **Reset password con il secondo fattore:** il link nell'email apre solo una sessione `aal1`; prima della
+  nuova password serve il codice TOTP (`/auth/confirm` → `/mfa/verify` → `/reset-password/new`), senza telefono
+  niente reset dall'app ([ADR-0009](adr/0009-recupero-con-secondo-fattore.md)).
 - **Secondo fattore (D23):** TOTP obbligatorio, **un solo fattore**, registrato in Google Authenticator con la
   sincronizzazione attiva; la password sta in NordPass. Niente SMS/WhatsApp, nessun fattore di riserva, niente
   codici di recupero di Supabase (funzione sperimentale).
@@ -349,7 +352,7 @@ verificato.
 - [x] 0.2 Scaffold Next.js + TypeScript ("Hub personale"), Tailwind CSS v4 (ADR-0007), ESLint, Prettier, Vitest, script `check`; Node 26 LTS in `engines` e `.nvmrc` (aggiornare Node in locale)
 - [x] 0.3 Supabase: nuovo progetto cloud (piano Free, eu-central-1), CLI, ambiente locale, tipi generati, script `db:types` e `test:db`
 - [x] 0.4 Login con email + password (Supabase Auth), registrazione pubblica disattivata, reset password via email, sessione che resta attiva su ogni dispositivo, protezione delle pagine; decisione (ADR) su `cacheComponents`/`partialPrefetching` di Next 16, lasciati spenti nel task 0.2
-- [ ] 0.5 Secondo fattore TOTP obbligatorio (Supabase Auth MFA): registrazione del fattore, richiesta del codice al login, controllo `aal2` su pagine, route handler e server action; test della sessione `aal1` (D23)
+- [x] 0.5 Secondo fattore TOTP obbligatorio (Supabase Auth MFA): registrazione del fattore, richiesta del codice al login, controllo `aal2` su pagine, route handler e server action; test della sessione `aal1` (D23)
 - [ ] 0.6 `lib/core/time.ts` con test; layout (navigazione mobile-first); deploy su Vercel collegato al repo GitHub, dominio `*.vercel.app`
 - **Uscita:** URL pubblico che chiede login e codice TOTP, senza possibilità di registrarsi; il fattore è registrato; una sessione con la sola password non arriva a nessuna pagina; dopo l'accesso, layout vuoto con la navigazione; test di login e secondo fattore verdi; `npm run check` verde.
 
@@ -434,6 +437,7 @@ routine, collegamento con i giorni di allenamento, strumenti per l'assistente.
 | [0006](adr/0006-typescript.md) | TypeScript | Tipi dal database all'interfaccia, errori prima dell'esecuzione |
 | [0007](adr/0007-stile-tailwind.md) | Stile con Tailwind CSS v4 | Classi di utilità, token in CSS con `@theme`, riuso tramite componenti; shadcn/ui rimandato |
 | [0008](adr/0008-cache-components.md) | Cache Components e Partial Prefetching attivi da subito | Guscio statico senza dati personali, sessione letta solo dentro `<Suspense>` o in route handler/server action, nessun `"use cache"` su dati per utente |
+| [0009](adr/0009-recupero-con-secondo-fattore.md) | Recupero della password con il secondo fattore | Il link di recupero apre una sessione `aal1`: prima della nuova password serve il codice TOTP (`/auth/confirm` → `/mfa/verify` → `/reset-password/new`); senza telefono niente reset dall'app |
 
 ## 7. Domande aperte
 

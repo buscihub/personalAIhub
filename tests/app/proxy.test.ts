@@ -15,6 +15,7 @@ type CookieAdapter = {
 
 const supabase = {
   hasSession: false,
+  aal: "aal2" as "aal1" | "aal2",
   refresh: null as null | {
     cookies: CookieToSet[];
     headers: Record<string, string>;
@@ -33,7 +34,7 @@ vi.mock("@supabase/ssr", () => ({
           cookies.setAll(supabase.refresh.cookies, supabase.refresh.headers);
         }
         return supabase.hasSession
-          ? { data: { claims: { sub: "u1" } }, error: null }
+          ? { data: { claims: { sub: "u1", aal: supabase.aal } }, error: null }
           : { data: null, error: null };
       }),
     },
@@ -65,6 +66,7 @@ function location(response: Response) {
 
 beforeEach(() => {
   supabase.hasSession = false;
+  supabase.aal = "aal2";
   supabase.refresh = null;
 });
 
@@ -114,7 +116,49 @@ describe("proxy without a session", () => {
   );
 });
 
-describe("proxy with a session", () => {
+describe("proxy with an aal1 session (password only)", () => {
+  beforeEach(() => {
+    supabase.hasSession = true;
+    supabase.aal = "aal1";
+  });
+
+  it.each([
+    ["/", "/mfa/verify"],
+    ["/inbox?view=all", "/mfa/verify?next=%2Finbox"],
+    ["/reset-password/new", "/mfa/verify?next=%2Freset-password%2Fnew"],
+  ])("sends %s to the code verification", async (path, expected) => {
+    const response = await proxy(request(path));
+    expect(response.status).toBe(307);
+    expect(location(response)).toBe(expected);
+  });
+
+  it.each(["/mfa/verify", "/mfa/enroll", "/reset-password", "/auth/confirm"])(
+    "lets %s through",
+    async (path) => {
+      const response = await proxy(request(path));
+      expect(response.headers.get("location")).toBeNull();
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+    },
+  );
+
+  it("keeps refreshed cookies on the redirect to /mfa/verify", async () => {
+    supabase.refresh = {
+      cookies: [
+        {
+          name: "sb-127-auth-token",
+          value: "refreshed",
+          options: { path: "/" },
+        },
+      ],
+      headers: NO_STORE,
+    };
+    const response = await proxy(request("/inbox"));
+    expect(location(response)).toBe("/mfa/verify?next=%2Finbox");
+    expect(response.cookies.get("sb-127-auth-token")?.value).toBe("refreshed");
+  });
+});
+
+describe("proxy with an aal2 session", () => {
   beforeEach(() => {
     supabase.hasSession = true;
   });

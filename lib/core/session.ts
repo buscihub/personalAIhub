@@ -1,7 +1,14 @@
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { createSupabaseServerClient } from "@/lib/db/supabase/server";
-import { LOGIN_PATH } from "./routes";
+import { getFactorStatus } from "./auth";
+import {
+  HOME_PATH,
+  LOGIN_PATH,
+  MFA_ENROLL_PATH,
+  MFA_VERIFY_PATH,
+  mfaPathWithNext,
+} from "./routes";
 
 export type AuthenticatorAssuranceLevel = "aal1" | "aal2";
 
@@ -33,9 +40,34 @@ export async function getSession(): Promise<SessionUser | null> {
 }
 
 // The current user; without one, redirects to /login (redirect() throws, so it never returns).
-// The real protection of every page, route handler and server action: proxy.ts is only optimistic.
+// Enough only for the second-factor pages (/mfa/*) and their actions: everything else uses
+// requireAal2().
 export async function requireUser(): Promise<SessionUser> {
   const user = await getSession();
   if (!user) redirect(LOGIN_PATH);
   return user;
+}
+
+// The current user with the second factor verified (aal2); the real protection of every page,
+// route handler and server action (proxy.ts is only optimistic, §3.4):
+// - no user → /login;
+// - aal1 with a verified factor → /mfa/verify, then back to `returnTo`;
+// - aal1 without verified factors → /mfa/enroll (TOTP is mandatory, D23);
+// - aal2 → the user.
+// The decision rests on verified data only: `aal` comes from the claims checked by getClaims()
+// (JWT signature and expiry), the factors from listFactors(), which asks the Auth server.
+// auth.mfa.getAuthenticatorAssuranceLevel() is not used: without an argument it decodes the
+// session stored in the cookie without verifying it.
+// If the factors cannot be read, the user goes to /mfa/verify: never access by default.
+export async function requireAal2(
+  returnTo: string = HOME_PATH,
+): Promise<SessionUser> {
+  const user = await requireUser();
+  if (user.aal === "aal2") return user;
+
+  const factors = await getFactorStatus();
+  if (factors && !factors.hasVerifiedFactor) {
+    redirect(mfaPathWithNext(MFA_ENROLL_PATH, returnTo));
+  }
+  redirect(mfaPathWithNext(MFA_VERIFY_PATH, returnTo));
 }

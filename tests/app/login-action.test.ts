@@ -80,19 +80,36 @@ describe("login server action", () => {
     expect(auth.signInWithPassword).not.toHaveBeenCalled();
   });
 
-  it("redirects to the home page on success", async () => {
+  it("sends a user with a verified factor to the code, not to the home page", async () => {
     auth.signInWithPassword.mockResolvedValue({
-      data: { user: {}, session: {} },
+      data: {
+        user: { factors: [{ id: "f1", status: "verified" }] },
+        session: {},
+      },
       error: null,
     });
     const target = await redirectTarget(() =>
       login({ error: null }, form("me@example.com", "Right-password-1!")),
     );
-    expect(target).toBe("/");
+    expect(target).toBe("/mfa/verify");
     expect(auth.signInWithPassword).toHaveBeenCalledWith({
       email: "me@example.com",
       password: "Right-password-1!",
     });
+  });
+
+  it.each([
+    ["no factors", undefined],
+    ["only an unverified factor", [{ id: "f1", status: "unverified" }]],
+  ])("sends a user with %s to the enrollment", async (_label, factors) => {
+    auth.signInWithPassword.mockResolvedValue({
+      data: { user: { factors }, session: {} },
+      error: null,
+    });
+    const target = await redirectTarget(() =>
+      login({ error: null }, form("me@example.com", "Right-password-1!")),
+    );
+    expect(target).toBe("/mfa/enroll");
   });
 
   it.each([

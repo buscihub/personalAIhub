@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { isPublicPath, safeNextPath } from "@/lib/core/routes";
+import {
+  afterMfaPath,
+  isMfaPath,
+  isPublicPath,
+  mfaPathWithNext,
+  safeNextPath,
+} from "@/lib/core/routes";
 
 describe("isPublicPath", () => {
   it("lets through only login, reset request and the email link", () => {
@@ -71,5 +77,53 @@ describe("safeNextPath", () => {
       "/reset-password/new",
     );
     expect(safeNextPath("/./inbox")).toBe("/inbox");
+  });
+});
+
+describe("isMfaPath", () => {
+  it("matches only the two second-factor pages, exactly", () => {
+    expect(isMfaPath("/mfa/verify")).toBe(true);
+    expect(isMfaPath("/mfa/enroll")).toBe(true);
+    expect(isMfaPath("/mfa")).toBe(false);
+    expect(isMfaPath("/mfa/verify/extra")).toBe(false);
+    expect(isMfaPath("/mfa/other")).toBe(false);
+  });
+
+  it("does not make them public", () => {
+    expect(isPublicPath("/mfa/verify")).toBe(false);
+    expect(isPublicPath("/mfa/enroll")).toBe(false);
+  });
+});
+
+describe("afterMfaPath", () => {
+  it("keeps an internal destination", () => {
+    expect(afterMfaPath("/reset-password/new")).toBe("/reset-password/new");
+    expect(afterMfaPath("/inbox?view=all")).toBe("/inbox?view=all");
+  });
+
+  it.each([
+    null,
+    "",
+    "//evil.example",
+    "/mfa/verify",
+    "/mfa/enroll?x=1",
+    "/login",
+  ])("goes home instead of %s", (next) => {
+    expect(afterMfaPath(next)).toBe("/");
+  });
+});
+
+describe("mfaPathWithNext", () => {
+  it("encodes the destination in the query", () => {
+    expect(mfaPathWithNext("/mfa/verify", "/reset-password/new")).toBe(
+      "/mfa/verify?next=%2Freset-password%2Fnew",
+    );
+  });
+
+  it("leaves the default destination out", () => {
+    expect(mfaPathWithNext("/mfa/enroll", "/")).toBe("/mfa/enroll");
+    expect(mfaPathWithNext("/mfa/verify", "https://evil.example")).toBe(
+      "/mfa/verify",
+    );
   });
 });

@@ -3,12 +3,17 @@ import { NextResponse, type NextRequest } from "next/server";
 import type { Database } from "@/lib/db/database.types";
 import { supabasePublicEnv } from "./env";
 
+// From the verified claims of getClaims(). The factors are not read here: the only source
+// without a network call is the session stored in the cookie (unverified), so /mfa/verify,
+// which asks the Auth server, decides whether the user must enroll instead.
+export type ProxySession = { aal: "aal1" | "aal2" };
+
 // Refreshes the Supabase session cookies for this request (called by proxy.ts).
-// Returns the response that carries the refreshed cookies and whether a valid session exists.
+// Returns the response that carries the refreshed cookies and the session, or null without one.
 // This is only an optimistic check: pages, route handlers and server actions verify again.
 export async function updateSession(
   request: NextRequest,
-): Promise<{ response: NextResponse; hasSession: boolean }> {
+): Promise<{ response: NextResponse; session: ProxySession | null }> {
   const { url, publishableKey } = supabasePublicEnv();
   let response = NextResponse.next({ request });
 
@@ -38,18 +43,21 @@ export async function updateSession(
   // getClaims() verifies the JWT (and refreshes it if expired); nothing may run between
   // creating the client and this call, or the refreshed cookies could be lost.
   const { data } = await supabase.auth.getClaims();
-  return { response, hasSession: Boolean(data?.claims?.sub) };
+  if (!data?.claims?.sub) return { response, session: null };
+  return {
+    response,
+    session: { aal: data.claims.aal === "aal2" ? "aal2" : "aal1" },
+  };
 }
 
 // Redirect that keeps the cookies written by updateSession (e.g. a cleared or refreshed session).
+// `path` is an internal path, optionally with its own query (the request's query is dropped).
 export function redirectWithCookies(
   request: NextRequest,
   from: NextResponse,
-  pathname: string,
+  path: string,
 ): NextResponse {
-  const target = request.nextUrl.clone();
-  target.pathname = pathname;
-  target.search = "";
+  const target = new URL(path, request.nextUrl.origin);
   const redirect = NextResponse.redirect(target);
   for (const cookie of from.cookies.getAll()) {
     redirect.cookies.set(cookie);

@@ -8,7 +8,14 @@ const eslintConfig = defineConfig([
   ...nextTs,
   // Last: turns off the stylistic rules that Prettier owns.
   prettier,
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts"]),
+  globalIgnores([
+    ".next/**",
+    "out/**",
+    "build/**",
+    "next-env.d.ts",
+    "test-results/**",
+    "playwright-report/**",
+  ]),
 ]);
 
 export default eslintConfig;

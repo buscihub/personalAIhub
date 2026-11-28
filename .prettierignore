@@ -16,3 +16,7 @@ scripts/check-task-docs.mjs
 # Supabase CLI state (link metadata, versions), not on git
 supabase/.temp/
 supabase/.branches/
+
+# Playwright output
+test-results/
+playwright-report/

@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { signInWithPassword } from "@/lib/core/auth";
-import { HOME_PATH } from "@/lib/core/routes";
+import { MFA_ENROLL_PATH, MFA_VERIFY_PATH } from "@/lib/core/routes";
 
 import {
   INVALID_CREDENTIALS_MESSAGE,
@@ -28,5 +28,7 @@ export async function login(
 
   const result = await signInWithPassword(email, password);
   if (!result.ok) return { error: SIGN_IN_ERRORS[result.reason] };
-  redirect(HOME_PATH);
+  // The password alone opens an aal1 session: straight to the second step (D23), instead of a
+  // protected page that would only bounce the user there.
+  redirect(result.hasVerifiedFactor ? MFA_VERIFY_PATH : MFA_ENROLL_PATH);
 }

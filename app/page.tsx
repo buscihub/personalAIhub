@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { logout } from "@/app/auth/actions";
-import { requireUser } from "@/lib/core/session";
+import { requireAal2 } from "@/lib/core/session";
 
-// Protected placeholder. The shell (title) is static and holds nothing personal; the session
+// Protected placeholder (aal2). The shell (title) is static and holds nothing personal; the session
 // check and the user's data are the dynamic hole inside <Suspense> (ADR-0008).
 export default function Home() {
   return (
@@ -16,7 +16,7 @@ export default function Home() {
 }
 
 async function SignedInPanel() {
-  const user = await requireUser();
+  const user = await requireAal2();
   return (
     <div className="flex flex-col gap-4">
       <p className="text-muted">In costruzione. Accesso come {user.email}.</p>

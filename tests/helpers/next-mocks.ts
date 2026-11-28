@@ -32,5 +32,57 @@ export function fakeSupabaseAuth() {
     resetPasswordForEmail: vi.fn(),
     verifyOtp: vi.fn(),
     updateUser: vi.fn(),
+    mfa: {
+      listFactors: vi.fn(),
+      enroll: vi.fn(),
+      unenroll: vi.fn(),
+      challengeAndVerify: vi.fn(),
+      getAuthenticatorAssuranceLevel: vi.fn(),
+    },
+  };
+}
+
+export type FakeFactor = {
+  id: string;
+  factor_type: "totp" | "phone";
+  status: "verified" | "unverified";
+};
+
+// listFactors() answer with these factors, shaped like auth-js (all + verified ones by type).
+export function factorsAnswer(factors: FakeFactor[]) {
+  const verified = factors.filter((factor) => factor.status === "verified");
+  return {
+    data: {
+      all: factors,
+      totp: verified.filter((factor) => factor.factor_type === "totp"),
+      phone: verified.filter((factor) => factor.factor_type === "phone"),
+      webauthn: [],
+    },
+    error: null,
+  };
+}
+
+export const VERIFIED_TOTP: FakeFactor = {
+  id: "factor-verified",
+  factor_type: "totp",
+  status: "verified",
+};
+export const UNVERIFIED_TOTP: FakeFactor = {
+  id: "factor-unverified",
+  factor_type: "totp",
+  status: "unverified",
+};
+
+// getClaims() answer for a verified session at the given level.
+export function claimsAnswer(aal: "aal1" | "aal2") {
+  return {
+    data: {
+      claims: {
+        sub: "11111111-1111-1111-1111-111111111111",
+        email: "me@example.com",
+        aal,
+      },
+    },
+    error: null,
   };
 }
