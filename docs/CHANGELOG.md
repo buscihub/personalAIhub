@@ -7,6 +7,23 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-11-30 — Chiusura fase 0 · Fondamenta
+
+- PR #2 unita in `main` (9172039); deploy Vercel in produzione riuscito (`personal-a-ihub.vercel.app`).
+- Controllato senza sessione: pagine protette e `/mfa/*` portano a `/login`, nessuna pagina di registrazione,
+  `/auth/confirm` senza codice rifiutato.
+- Riferito dall'autore: login in produzione funzionante, prove di accesso con TOTP e di sola password provate
+  dall'autore; registrazione disattivata nel cloud, fattore verified. Il blocco della sola password è confermato
+  in anteprima.
+- Test prima del merge: `npm run check` 199, `test:db` 8, `test:e2e` 9, build riuscita.
+- `docs/DESIGN_DOC.md`: fase corrente 1 · Nucleo SPACE; §3.4 precisa che le policy `aal2` arrivano con la prima
+  migrazione della fase 1.
+- Aperti: reset password NON verificato in produzione (riuscito in anteprima; in produzione l'email non è
+  arrivata, possibile limite di invii, causa non accertata); il campo email si svuota dopo l'invio.
+- Altri rilievi medi: nessun test impone `requireAal2()` alle pagine future; `lib/core/origin.ts` ammette un solo
+  dominio di produzione e `localhost` ovunque fuori da Vercel; errore di `signOut` ignorato in
+  `exchangeRecoveryCode`.
+
 ## 2026-11-28 — 0.6 Orario di Roma, layout e navigazione
 
 - `lib/core/time.ts`: fuso `Europe/Rome` (`APP_TIME_ZONE`), `today()`, `toRomeDate()`, `startOfRomeDay()` con `Intl`;
@@ -29,7 +46,7 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 - Verificato il 30/11 sull'anteprima, dopo il push di 0cb3e5e (build riuscita): utente vero unico, TOTP verificato,
   sessione ancora attiva dopo il riavvio, `/` e `/inbox` bloccati con la sola password, Node 26.x; reset password con
   email vera e codice TOTP riusciti; registrazione disattivata nel cloud.
-- Da verificare dopo il merge: produzione (`personal-a-ihub.vercel.app`).
+- Produzione: verifiche e punti aperti nella voce di chiusura della fase 0.
 
 ## 2026-11-28 — 0.5 Secondo fattore TOTP obbligatorio
 

@@ -234,8 +234,8 @@ passa, qualunque cosa dicano le policy di proprietà. Lo stesso controllo c'è n
 handler e server action (una sessione `aal1` viene mandata alla verifica del codice): l'app dà l'esperienza
 giusta, il database garantisce il divieto. Eccezioni volute al controllo `aal2` nell'app: `/login`, la richiesta di
 reset (`/reset-password`), `/auth/confirm` (scambio del codice del link), `/mfa/*` (bastano utente e `aal1`) e il
-logout (server action senza controllo: uscire senza sessione è innocuo). Nessuna di queste legge dati: il database
-resta chiuso comunque.
+logout (server action senza controllo: uscire senza sessione è innocuo). Nessuna di queste legge dati; in fase 0 non esistono
+tabelle, le policy `aal2` arrivano con la prima migrazione della fase 1.
 
 - **RLS attiva su ogni tabella** (regola 3), anche sulle tabelle segnaposto quando nascono.
 - **Nessuna tabella di membri** e nessuna funzione di appartenenza: il proprietario è `user_id`.
@@ -345,7 +345,7 @@ Ogni task = una sessione Claude Code: `/officina:task-start N.N` → lavoro → 
 | **7 · Chat con l'assistente** | domande e azioni in linguaggio naturale | 5 domande reali con risposte corrette, 2 azioni confermate |
 | **8 · Proattività** | briefing, promemoria | ricevo il briefing ogni mattina per 7 giorni |
 
-**Fase corrente: 0 · Fondamenta** *(aggiornare questa riga a ogni cambio di fase)*
+**Fase corrente: 1 · Nucleo SPACE** *(aggiornare questa riga a ogni cambio di fase)*
 
 ### 5.1 Task per fase
 
@@ -358,7 +358,7 @@ verificato.
 - [x] 0.3 Supabase: nuovo progetto cloud (piano Free, eu-central-1), CLI, ambiente locale, tipi generati, script `db:types` e `test:db`
 - [x] 0.4 Login con email + password (Supabase Auth), registrazione pubblica disattivata, reset password via email, sessione che resta attiva su ogni dispositivo, protezione delle pagine; decisione (ADR) su `cacheComponents`/`partialPrefetching` di Next 16, lasciati spenti nel task 0.2
 - [x] 0.5 Secondo fattore TOTP obbligatorio (Supabase Auth MFA): registrazione del fattore, richiesta del codice al login, controllo `aal2` su pagine, route handler e server action; test della sessione `aal1` (D23)
-- [x] 0.6 `lib/core/time.ts` con test; layout (navigazione mobile-first); deploy su Vercel collegato al repo GitHub, dominio `*.vercel.app` (verificato sull'anteprima; produzione da verificare dopo il merge)
+- [x] 0.6 `lib/core/time.ts` con test; layout (navigazione mobile-first); deploy su Vercel collegato al repo GitHub, dominio `*.vercel.app` (deploy in produzione verificato il 30/11/2026)
 - **Uscita:** URL pubblico che chiede login e codice TOTP, senza possibilità di registrarsi; il fattore è registrato; una sessione con la sola password non arriva a nessuna pagina; dopo l'accesso, layout vuoto con la navigazione; test di login e secondo fattore verdi; `npm run check` verde.
 
 **Fase 1 · Nucleo SPACE**
