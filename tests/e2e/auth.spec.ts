@@ -1,13 +1,14 @@
 import { expect, test, type Page } from "@playwright/test";
 import { currentPath, loginWithPassword, submitCode } from "./helpers/pages";
 import {
+  clearInbox,
   createTestUser,
   deleteUsersByEmail,
   enrollVerifiedTotp,
   factorsOf,
   leaveUnverifiedFactor,
   passwordWorks,
-  recoveryTokenHash,
+  recoveryLink,
   strongPassword,
   type TestUser,
 } from "./helpers/supabase";
@@ -167,16 +168,33 @@ test("/mfa/enroll does not allow a new enrollment once a factor exists", async (
   expect(await factorsOf(user)).toEqual(before);
 });
 
+// Asks for the link from the page and reads it from the email.
+async function requestRecoveryLink(page: Page, user: TestUser) {
+  await clearInbox(user);
+  await page.goto("/reset-password");
+  await expect(page.getByText(/in questo stesso browser/)).toBeVisible();
+  await page.getByLabel("Email").fill(user.email);
+  await page.getByRole("button", { name: "Invia il link" }).click();
+  await expect(page.getByText(/Se l'indirizzo è registrato/)).toBeVisible();
+  return recoveryLink(user);
+}
+
+async function expectInvalidLink(page: Page) {
+  expect(currentPath(page)).toBe("/reset-password?errore=link");
+  await expect(page.getByText(/Il link non è valido/)).toBeVisible();
+}
+
 test("password reset: the email link alone is not enough, the code is asked first (ADR-0009)", async ({
   page,
 }) => {
   const user = await newUser("reset");
   const secret = await enrollVerifiedTotp(user);
-  const tokenHash = await recoveryTokenHash(user);
+  const link = await requestRecoveryLink(page, user);
+  expect(new URL(link).pathname).toBe("/auth/v1/verify");
 
-  await page.goto(
-    `/auth/confirm?token_hash=${encodeURIComponent(tokenHash)}&type=recovery&next=/reset-password/new`,
-  );
+  const confirmed = page.waitForRequest(/\/auth\/confirm\?/);
+  await page.goto(link);
+  const confirmUrl = (await confirmed).url();
   expect(currentPath(page)).toBe("/mfa/verify?next=%2Freset-password%2Fnew");
   await expect(page.getByLabel("Nuova password")).toHaveCount(0);
 
@@ -192,4 +210,28 @@ test("password reset: the email link alone is not enough, the code is asked firs
 
   expect(await passwordWorks(user, newPassword)).toBe(true);
   expect(await passwordWorks(user, user.password)).toBe(false);
+
+  // Neither the code nor the link works a second time, even in the same browser.
+  await page.goto(confirmUrl);
+  await expectInvalidLink(page);
+  await page.goto(link);
+  await expectInvalidLink(page);
+});
+
+test("password reset: a link opened in another browser is refused (ADR-0010)", async ({
+  page,
+  browser,
+}) => {
+  const user = await newUser("reset-other-browser");
+  await enrollVerifiedTotp(user);
+  const link = await requestRecoveryLink(page, user);
+
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await other.goto(link);
+  await expectInvalidLink(other);
+  // No session at all, not even aal1.
+  await other.goto("/reset-password/new");
+  expect(currentPath(other)).toBe("/login");
+  await context.close();
 });

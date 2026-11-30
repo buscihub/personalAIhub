@@ -96,15 +96,36 @@ export async function factorsOf(user: TestUser) {
   return data.factors.map(({ id, status }) => ({ id, status }));
 }
 
-// The token_hash of a recovery email, without sending one (the link in the email points to
-// the site_url port, not to the port of this test server).
-export async function recoveryTokenHash(user: TestUser): Promise<string> {
-  const { data, error } = await adminClient().auth.admin.generateLink({
-    type: "recovery",
-    email: user.email,
-  });
-  if (error) throw error;
-  return data.properties.hashed_token;
+async function mailpit(path: string, method = "GET") {
+  const response = await fetch(`${status.MAILPIT_URL}${path}`, { method });
+  if (!response.ok) throw new Error(`Mailpit ${path}: ${response.status}`);
+  return response;
+}
+
+const inboxOf = (user: TestUser) =>
+  `/api/v1/search?query=${encodeURIComponent(`to:"${user.email}"`)}`;
+
+export async function clearInbox(user: TestUser): Promise<void> {
+  await mailpit(inboxOf(user), "DELETE");
+}
+
+// The link of the recovery email, as Mailpit received it.
+export async function recoveryLink(user: TestUser): Promise<string> {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const { messages } = (await (await mailpit(inboxOf(user))).json()) as {
+      messages: { ID: string }[];
+    };
+    if (messages.length > 0) {
+      const { HTML } = (await (
+        await mailpit(`/api/v1/message/${messages[0].ID}`)
+      ).json()) as { HTML: string };
+      const href = /href="([^"]+)"/.exec(HTML)?.[1];
+      if (!href) throw new Error("no link in the recovery email");
+      return href.replaceAll("&amp;", "&");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error(`no email for ${user.email} in Mailpit`);
 }
 
 export async function passwordWorks(

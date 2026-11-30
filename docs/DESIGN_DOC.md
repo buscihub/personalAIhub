@@ -247,7 +247,9 @@ giusta, il database garantisce il divieto.
   nell'app.
 - **Reset password con il secondo fattore:** il link nell'email apre solo una sessione `aal1`; prima della
   nuova password serve il codice TOTP (`/auth/confirm` → `/mfa/verify` → `/reset-password/new`), senza telefono
-  niente reset dall'app ([ADR-0009](adr/0009-recupero-con-secondo-fattore.md)).
+  niente reset dall'app ([ADR-0009](adr/0009-recupero-con-secondo-fattore.md)). Il link è quello standard di
+  Supabase con PKCE: va aperto nello stesso browser da cui è stato chiesto e porta alla stessa origine, solo se è
+  tra quelle note ([ADR-0010](adr/0010-reset-con-link-standard-pkce.md)).
 - **Secondo fattore (D23):** TOTP obbligatorio, **un solo fattore**, registrato in Google Authenticator con la
   sincronizzazione attiva; la password sta in NordPass. Niente SMS/WhatsApp, nessun fattore di riserva, niente
   codici di recupero di Supabase (funzione sperimentale).
@@ -438,6 +440,7 @@ routine, collegamento con i giorni di allenamento, strumenti per l'assistente.
 | [0007](adr/0007-stile-tailwind.md) | Stile con Tailwind CSS v4 | Classi di utilità, token in CSS con `@theme`, riuso tramite componenti; shadcn/ui rimandato |
 | [0008](adr/0008-cache-components.md) | Cache Components e Partial Prefetching attivi da subito | Guscio statico senza dati personali, sessione letta solo dentro `<Suspense>` o in route handler/server action, nessun `"use cache"` su dati per utente |
 | [0009](adr/0009-recupero-con-secondo-fattore.md) | Recupero della password con il secondo fattore | Il link di recupero apre una sessione `aal1`: prima della nuova password serve il codice TOTP (`/auth/confirm` → `/mfa/verify` → `/reset-password/new`); senza telefono niente reset dall'app |
+| [0010](adr/0010-reset-con-link-standard-pkce.md) | Reset della password con link standard e PKCE | Link standard di Supabase (modelli email non modificabili sul piano Free), `redirectTo` verso `/auth/confirm` sulla stessa origine da un elenco consentito, scambio del codice nello stesso browser; niente SMTP esterno |
 
 ## 7. Domande aperte
 

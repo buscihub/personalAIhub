@@ -36,3 +36,8 @@ Il reset password richiede il secondo fattore: link nell'email → `/auth/confir
   password arriva dopo aver registrato il fattore.
 - Il messaggio `insufficient_aal` del modulo resta solo come difesa nel caso in cui Supabase lo restituisca
   comunque (sessione scaduta tra verifica e invio).
+
+## Note
+
+- **2026-11-30:** il link non usa più il flusso `token_hash` citato nel contesto, ma il link standard con scambio
+  del codice PKCE ([ADR-0010](0010-reset-con-link-standard-pkce.md)). La decisione di questo ADR non cambia.

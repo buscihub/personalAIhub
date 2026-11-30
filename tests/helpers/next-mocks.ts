@@ -30,7 +30,7 @@ export function fakeSupabaseAuth() {
     signInWithPassword: vi.fn(),
     signOut: vi.fn(),
     resetPasswordForEmail: vi.fn(),
-    verifyOtp: vi.fn(),
+    exchangeCodeForSession: vi.fn(),
     updateUser: vi.fn(),
     mfa: {
       listFactors: vi.fn(),

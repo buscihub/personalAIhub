@@ -63,24 +63,40 @@ export async function signOut(): Promise<void> {
   await supabase.auth.signOut({ scope: "local" });
 }
 
-// Sends the recovery email. The link comes from the email template (token_hash flow:
-// /auth/confirm?token_hash=...&type=recovery&next=/reset-password/new), not from this call.
+// Sends the recovery email with Supabase's standard link (ADR-0010). `redirectTo` must already be
+// checked against the allowed origins (resetRedirectUrl). createServerClient uses PKCE: this call
+// stores the code verifier in a cookie of this host, and only this browser can use the link.
 // The result is not returned on purpose: the UI answers the same way whether or not the
 // address exists. Failures (rate limit 429 included) are only logged server-side, without email.
-export async function requestPasswordReset(email: string): Promise<void> {
+export async function requestPasswordReset(
+  email: string,
+  redirectTo: string,
+): Promise<void> {
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(email);
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo,
+  });
   if (error) logAuthFailure("resetPasswordForEmail", error);
 }
 
-// Exchanges the token_hash of the recovery link for a session (written in the cookies).
-export async function verifyRecoveryToken(tokenHash: string): Promise<boolean> {
+// Exchanges the PKCE code of the recovery link for a session (written in the cookies). False if
+// the verifier is missing (another browser), or the code is expired, used or not ours.
+export async function exchangeRecoveryCode(code: string): Promise<boolean> {
   const supabase = await createSupabaseServerClient();
-  const { error } = await supabase.auth.verifyOtp({
-    token_hash: tokenHash,
-    type: "recovery",
-  });
-  return !error;
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error) {
+    logAuthFailure("exchangeCodeForSession", error);
+    return false;
+  }
+  // auth-js stores the verifier as "<verifier>/recovery" for resetPasswordForEmail and returns
+  // that suffix as redirectType (undeclared in the public type of 2.119). Any other kind of flow
+  // has already opened a session by now, so it is closed again.
+  const { redirectType } = data as { redirectType?: string | null };
+  if (redirectType !== "recovery") {
+    await supabase.auth.signOut({ scope: "local" });
+    return false;
+  }
+  return true;
 }
 
 export type UpdatePasswordResult =

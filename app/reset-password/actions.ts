@@ -1,11 +1,13 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requestPasswordReset, updatePassword } from "@/lib/core/auth";
+import { resetRedirectUrl } from "@/lib/core/origin";
 import { AFTER_RECOVERY_PATH, HOME_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
 
-export type ResetRequestState = { sent: boolean };
+export type ResetRequestState = { sent: boolean; error?: string };
 
 // Always answers "sent", whether or not the address exists (no account enumeration).
 // Errors (429 included) are logged server-side by requestPasswordReset, without the email.
@@ -14,7 +16,17 @@ export async function requestReset(
   formData: FormData,
 ): Promise<ResetRequestState> {
   const email = String(formData.get("email") ?? "").trim();
-  if (email) await requestPasswordReset(email);
+  // Independent of the email, so it reveals nothing about the account.
+  const redirectTo = resetRedirectUrl((await headers()).get("origin"));
+  if (!redirectTo) {
+    console.error("[auth] password reset refused: origin not allowed");
+    return {
+      sent: false,
+      error:
+        "Da questo indirizzo non si può chiedere il link: apri l'app dal suo indirizzo abituale.",
+    };
+  }
+  if (email) await requestPasswordReset(email, redirectTo);
   return { sent: true };
 }
 

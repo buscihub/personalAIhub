@@ -1,5 +1,5 @@
 import { AuthApiError } from "@supabase/supabase-js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   VERIFIED_TOTP,
   claimsAnswer,
@@ -14,6 +14,8 @@ vi.mock("@/lib/db/supabase/server", () => ({
   createSupabaseServerClient: async () => ({ auth }),
 }));
 vi.mock("next/navigation", () => ({ redirect: vi.fn(fakeRedirect) }));
+const request = { headers: new Headers() };
+vi.mock("next/headers", () => ({ headers: async () => request.headers }));
 // connection() needs a real request scope; here it only has to resolve.
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
@@ -31,7 +33,13 @@ function form(fields: Record<string, string>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("VERCEL", "");
+  request.headers = new Headers({ origin: "http://localhost:3000" });
   vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 function loggedErrors() {
@@ -80,6 +88,46 @@ describe("requestReset", () => {
     auth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
     await requestReset({ sent: false }, form({ email: "me@example.com" }));
     expect(console.error).not.toHaveBeenCalled();
+  });
+});
+
+describe("requestReset: origin of the link (ADR-0010)", () => {
+  beforeEach(() => {
+    auth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null });
+  });
+
+  it("sends the link back to /auth/confirm of the requesting origin", async () => {
+    request.headers = new Headers({ origin: "http://localhost:3100" });
+    await requestReset({ sent: false }, form({ email: "me@example.com" }));
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith("me@example.com", {
+      redirectTo: "http://localhost:3100/auth/confirm",
+    });
+  });
+
+  it.each<Record<string, string>>([
+    { origin: "https://evil.example" },
+    { origin: "null" },
+    // Forged host headers are never a source of the origin.
+    { host: "localhost:3000", "x-forwarded-host": "localhost:3000" },
+  ])("sends nothing for %j", async (headers) => {
+    request.headers = new Headers(headers);
+    const state = await requestReset(
+      { sent: false },
+      form({ email: "me@example.com" }),
+    );
+    expect(state.sent).toBe(false);
+    expect(state.error).toBeTruthy();
+    expect(auth.resetPasswordForEmail).not.toHaveBeenCalled();
+    expect(loggedErrors()).not.toContain("me@example.com");
+  });
+
+  it("ignores forged host headers next to an allowed origin", async () => {
+    request.headers.set("host", "evil.example");
+    request.headers.set("x-forwarded-host", "evil.example");
+    await requestReset({ sent: false }, form({ email: "me@example.com" }));
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith("me@example.com", {
+      redirectTo: "http://localhost:3000/auth/confirm",
+    });
   });
 });
 

@@ -20,7 +20,14 @@ Una voce per task chiuso: data, task, cosa è cambiato.
   `devIndicators` spostati in alto a sinistra in `next.config.ts` (solo sviluppo).
 - `/mfa/enroll`: messaggio "QR sostituito" in `app/mfa/messages.ts`.
 - Test: `tests/core/nav-sections.test.ts`; E2E `tests/e2e/navigation.spec.ts` su telefono e desktop.
-- Da verificare: push, anteprima Vercel e registrazione del fattore vero (Google Authenticator) sul dominio online.
+- Correzione del 2026-11-30 (reset password, [ADR-0010](adr/0010-reset-con-link-standard-pkce.md)): link standard di
+  Supabase con PKCE, scambio del codice in `app/auth/confirm` (accetta solo `redirectType` `recovery`); nuovo
+  `lib/core/origin.ts` per l'indirizzo dell'app; rimosso `supabase/templates/recovery.html`; in
+  `supabase/config.toml` redirect locali su `localhost:3000` e `3100` (E2E). Test aggiornati in `tests/app/`,
+  `tests/db/auth.test.ts`, `tests/e2e/auth.spec.ts`; nuovo `tests/core/origin.test.ts`.
+- Verificato il 30/11: push e build dell'anteprima del commit 8e345b7 riusciti; accesso provato dall'autore con un
+  utente di prova.
+- Da verificare: reset con email vera, utente vero e fattore vero (Google Authenticator) sul dominio online.
 
 ## 2026-11-28 — 0.5 Secondo fattore TOTP obbligatorio
 
@@ -39,7 +46,8 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 - Login con email e password tramite server action (`app/login/`); nessuna pagina di registrazione e registrazione
   pubblica disattivata in `supabase/config.toml`.
 - Reset password in due passi (`app/reset-password/`, `app/auth/confirm`): il link nell'email porta un `token_hash`
-  verificato dall'app; modello email in `supabase/templates/recovery.html`, lo stesso in locale e sul cloud.
+  verificato dall'app; modello email in `supabase/templates/recovery.html`. Il modello valeva solo in locale: nel
+  cloud non era attivo (sostituito dal link standard, [ADR-0010](adr/0010-reset-con-link-standard-pkce.md)).
 - Sessione persistente su ogni dispositivo, rinnovata da `proxy.ts`; client Supabase in `lib/db/supabase/`
   (browser, server, proxy, env).
 - `requireUser()` in `lib/core/session.ts` legge l'utente con `getClaims()`; `lib/core/routes.ts` accetta solo

@@ -25,10 +25,11 @@ export function RequestResetForm() {
           className={inputClass}
         />
       </label>
+      <FormMessage message={state.error ?? null} tone="error" />
       <FormMessage
         message={
           state.sent
-            ? "Se l'indirizzo è registrato, riceverai un'email con il link per scegliere una nuova password."
+            ? "Se l'indirizzo è registrato, riceverai un'email con il link per scegliere una nuova password. Aprilo in questo stesso browser."
             : null
         }
         tone="info"

@@ -5,6 +5,8 @@ const PUBLIC_PATHS = new Set(["/login", "/reset-password", "/auth/confirm"]);
 
 export const LOGIN_PATH = "/login";
 export const HOME_PATH = "/";
+// Target of the recovery email link (redirectTo of the reset request, ADR-0010).
+export const CONFIRM_PATH = "/auth/confirm";
 // Where /auth/confirm sends a valid recovery link, and where it sends a missing or invalid one.
 export const AFTER_RECOVERY_PATH = "/reset-password/new";
 export const INVALID_LINK_PATH = "/reset-password?errore=link";
