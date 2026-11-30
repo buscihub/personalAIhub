@@ -7,6 +7,69 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-11-28 — 0.6 Orario di Roma, layout e navigazione
+
+- `lib/core/time.ts`: fuso `Europe/Rome` (`APP_TIME_ZONE`), `today()`, `toRomeDate()`, `startOfRomeDay()` con `Intl`;
+  test in `tests/core/time.test.ts` anche sui cambi d'ora.
+- Gruppo di rotte `app/(organizzazione)/`: `layout.tsx` chiama `requireAal2()` e ogni pagina lo richiama da sé
+  (Oggi in `page.tsx`; le altre cinque tramite `components/layout/placeholder-page.tsx`).
+- Navigazione mobile-first in `components/nav/` (`app-nav.tsx`, `nav-links.tsx`, `sections.ts`, `logout-button.tsx`):
+  barra in basso su telefono, laterale da `md`; logout nella navigazione. Sei pagine segnaposto: Oggi, Inbox, Task,
+  Note, Calendario, Revisioni.
+- `app/globals.css`: token CSS strutturali (`border`, `accent-soft`, `focus`) con colori neutri di partenza.
+  `devIndicators` spostati in alto a sinistra in `next.config.ts` (solo sviluppo).
+- `/mfa/enroll`: messaggio "QR sostituito" in `app/mfa/messages.ts`.
+- Test: `tests/core/nav-sections.test.ts`; E2E `tests/e2e/navigation.spec.ts` su telefono e desktop.
+- Correzione del 2026-11-30 (reset password, [ADR-0010](adr/0010-reset-con-link-standard-pkce.md)): link standard di
+  Supabase con PKCE, scambio del codice in `app/auth/confirm` (accetta solo `redirectType` `recovery`); nuovo
+  `lib/core/origin.ts` per l'indirizzo dell'app; rimosso `supabase/templates/recovery.html`; in
+  `supabase/config.toml` redirect locali su `localhost:3000` e `3100` (E2E). Test aggiornati in `tests/app/`,
+  `tests/db/auth.test.ts`, `tests/e2e/auth.spec.ts`; nuovo `tests/core/origin.test.ts`.
+- Verificato il 30/11 sull'anteprima, commit 8e345b7: push e build riusciti; accesso provato con un utente di prova.
+- Verificato il 30/11 sull'anteprima, dopo il push di 0cb3e5e (build riuscita): utente vero unico, TOTP verificato,
+  sessione ancora attiva dopo il riavvio, `/` e `/inbox` bloccati con la sola password, Node 26.x; reset password con
+  email vera e codice TOTP riusciti; registrazione disattivata nel cloud.
+- Da verificare dopo il merge: produzione (`personal-a-ihub.vercel.app`).
+
+## 2026-11-28 — 0.5 Secondo fattore TOTP obbligatorio
+
+- Registrazione e verifica del fattore in `app/mfa/enroll` e `app/mfa/verify` (server action in `app/mfa/actions.ts`);
+  QR e segreto compaiono solo nella parte dinamica della pagina ([ADR-0008](adr/0008-cache-components.md)).
+- `requireAal2()` in `lib/core/session.ts` su pagine, server action e route protette: `aal` dai claims verificati di
+  `getClaims()`, fattori da `listFactors()`, mai dal cookie.
+- `proxy.ts` manda le sessioni `aal1` a `/mfa/verify`; il login porta al secondo passo.
+- Il reset password passa dal codice TOTP ([ADR-0009](adr/0009-recupero-con-secondo-fattore.md)).
+- Test: `tests/app/mfa-actions.test.ts`, `tests/app/require-aal2-endpoints.test.ts`, `tests/core/auth-mfa.test.ts`;
+  E2E Playwright in `tests/e2e/` su Supabase locale con codice generato da otpauth (`npm run test:e2e`, fuori da
+  `npm run check`).
+
+## 2026-11-28 — 0.4 Login, sessione e protezione delle pagine
+
+- Login con email e password tramite server action (`app/login/`); nessuna pagina di registrazione e registrazione
+  pubblica disattivata in `supabase/config.toml`.
+- Reset password in due passi (`app/reset-password/`, `app/auth/confirm`): il link nell'email porta un `token_hash`
+  verificato dall'app; modello email in `supabase/templates/recovery.html`. Il modello valeva solo in locale: nel
+  cloud non era attivo (sostituito dal link standard, [ADR-0010](adr/0010-reset-con-link-standard-pkce.md)).
+- Sessione persistente su ogni dispositivo, rinnovata da `proxy.ts`; client Supabase in `lib/db/supabase/`
+  (browser, server, proxy, env).
+- `requireUser()` in `lib/core/session.ts` legge l'utente con `getClaims()`; `lib/core/routes.ts` accetta solo
+  percorsi interni come destinazione dopo il login (protezione contro open redirect).
+- Cache Components e Partial Prefetching attivi in `next.config.ts` ([ADR-0008](adr/0008-cache-components.md)).
+- Log di autenticazione senza dati personali (niente email né token).
+- Test: `tests/app/` (login, reset, conferma, proxy), `tests/core/` (percorsi, sessione), `tests/db/auth.test.ts`
+  sullo stack locale.
+
+## 2026-11-28 — 0.3 Supabase: cloud, CLI, ambiente locale e tipi
+
+- Progetto Supabase cloud creato (Free, eu-central-1). CLI Supabase 3.4.0 con configurazione ancora in
+  `supabase/config.toml` (la 3.x genera `config.jsonc`: migrazione quando la CLI smetterà di leggere il TOML).
+- Stack locale con porte 563xx (al posto delle 543xx di default) per convivere con altri stack Supabase locali.
+  PostgREST locale v16.6 contro v17.1 del cloud (l'immagine v17.1 non è pubblicata).
+- Dipendenze `@supabase/supabase-js` e `@supabase/ssr`; `.env.example` con URL, chiave pubblicabile e `SUPABASE_SECRET_KEY`.
+- Script `db:types` (genera `lib/db/database.types.ts` dallo stack locale) e `test:db` (`vitest.db.config.ts`:
+  legge le chiavi da `supabase status -o json` e rifiuta URL non locali).
+- `test:db` separato da `npm run check` e solo su stack locale; test di connessione in `tests/db/connection.test.ts`.
+
 ## 2026-11-27 — 0.2 Scaffold Next.js e strumenti
 
 - Scaffold Next.js 16.4.6 (App Router) con TypeScript e Tailwind CSS v4: `package.json` (`hub-personale`, `type: module`,

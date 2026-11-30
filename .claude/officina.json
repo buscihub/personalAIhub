@@ -15,7 +15,10 @@
   "codice": ["app/", "lib/", "components/", "scripts/import-notion/"],
   "check": ["npm run check"],
   "check_se_tocca": {
-    "supabase/migrations/": ["npm run test:db"]
+    "supabase/migrations/": ["npm run test:db"],
+    "app/": ["npm run build"],
+    "components/": ["npm run build"],
+    "lib/": ["npm run build"]
   },
   "nota_check": "`npm run check` esiste dal task 0.2: prima si lancia solo il controllo_docs. `npm run test:db` richiede Docker attivo e `supabase start`.",
   "controllo_docs": "node scripts/check-task-docs.mjs --strict",

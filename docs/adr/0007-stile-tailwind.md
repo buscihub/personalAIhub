@@ -31,4 +31,6 @@ definiti in CSS con `@theme` in `app/globals.css`, riuso tramite componenti Reac
 - Mobile-first naturale: classi senza prefisso per il telefono, `md:`/`lg:` per schermi più grandi.
 - `prettier-plugin-tailwindcss` ordina le classi in modo stabile, così il markup è più leggibile e i diff puliti.
 - I token di partenza sono pochi e provvisori; la palette vera si decide nel task 0.6 con il layout.
+  - Nota (2026-11-28): nel task 0.6 sono stati aggiunti solo token strutturali e colori neutri di partenza; la
+    palette definitiva resta all'autore, da decidere in un task successivo.
 - Modali, menu e simili accessibili restano da scrivere a mano finché non si adotta shadcn/ui o Radix.

@@ -7,9 +7,34 @@ Next.js (App Router) · TypeScript · Tailwind CSS v4 · Supabase · Vercel.
 La specifica completa è in [`docs/DESIGN_DOC.md`](docs/DESIGN_DOC.md), le decisioni motivate in
 [`docs/adr/`](docs/adr/), la cronologia in [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
+URL di produzione previsto: **https://personal-a-ihub.vercel.app** (Vercel collegato al repo GitHub, con
+un'anteprima per ogni branch). Sull'anteprima, il 30/11, il login con secondo fattore (password e codice di
+Google Authenticator) è stato verificato con l'utente vero; la produzione è da verificare dopo il merge.
+Si entra solo con l'account esistente: non c'è registrazione.
+
 ## Requisiti
 
 - Node 26 (versione in `.nvmrc`)
+- Docker (attivo) e Supabase CLI, per il database locale
+
+## Avvio in locale
+
+1. `npm install`
+2. Avvia Docker, poi lo stack Supabase locale: `supabase start` (la prima volta scarica le immagini).
+3. `supabase status -o env` mostra i valori dello stack locale.
+4. Copia `.env.example` in `.env.local` e compila `NEXT_PUBLIC_SUPABASE_URL` (API_URL),
+   `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (PUBLISHABLE_KEY) e `SUPABASE_SECRET_KEY` (SECRET_KEY) con i valori
+   dello stack **locale**. `.env.local` non va mai su Git; i valori del progetto cloud stanno solo nelle
+   variabili d'ambiente di Vercel.
+5. `npm run dev` e apri http://localhost:3000.
+6. L'unico utente si crea dalla dashboard di Supabase (Studio locale, indirizzo in `supabase status`): nell'app
+   non c'è registrazione. Al primo accesso l'app chiede di registrare il secondo fattore in Google
+   Authenticator. Le email di reset password in locale si leggono in Mailpit (indirizzo in `supabase status`).
+   Il link di reset va aperto nello stesso browser da cui è stato chiesto. Nel cloud le email partono solo verso
+   gli indirizzi del team Supabase (piano Free, senza SMTP proprio) e con un limite basso di invii l'ora:
+   vedi [ADR-0010](docs/adr/0010-reset-con-link-standard-pkce.md).
+
+Per fermare lo stack: `supabase stop`.
 
 ## Comandi
 
@@ -19,8 +44,13 @@ La specifica completa è in [`docs/DESIGN_DOC.md`](docs/DESIGN_DOC.md), le decis
 | `npm run dev` | avvia l'app in locale su http://localhost:3000 |
 | `npm run build` | build di produzione |
 | `npm run check` | lint, typecheck, formattazione e test: deve essere verde a ogni modifica |
+| `npm run test:db` | test sul database locale (richiede `supabase start`; non fa parte di `check`) |
+| `npm run test:e2e` | test Playwright di login, secondo fattore e navigazione contro lo stack locale (richiede `supabase start` e, una volta, `npx playwright install chromium`; non fa parte di `check`) |
+| `npm run db:types` | rigenera `lib/db/database.types.ts` dallo stack locale |
 | `npm run format` | formatta il codice con Prettier |
 
 ## Stato
 
-Fase 0 · Fondamenta: progetto e strumenti pronti; database, login e deploy in arrivo.
+Fase 0 · Fondamenta: progetto, database, login con secondo fattore (TOTP), reset via email, navigazione e
+pagine segnaposto (Oggi, Inbox, Task, Note, Calendario, Revisioni). Anteprima su Vercel verificata il 30/11
+con utente e fattore veri; produzione da verificare dopo il merge.

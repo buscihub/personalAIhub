@@ -1,15 +1,27 @@
 @import "tailwindcss";
 
 /*
- * Design tokens (ADR-0007). Provisional: the real palette comes with the layout (task 0.6).
- * Each --color-* here becomes a utility class: bg-surface, text-muted, border-accent, …
+ * Design tokens (ADR-0007). Each --color-* becomes a utility class: bg-surface, text-muted,
+ * border-border, outline-focus, … Components use these names, never raw colours, so the
+ * palette can change here without touching the markup.
+ * Task 0.6 adds the tokens the navigation needs (border, accent-soft, focus); the colours are
+ * still the neutral starting set (stone + indigo).
  */
 @theme {
   --color-background: #ffffff;
+  /* Bars and panels: navigation, cards. */
   --color-surface: #f5f5f4;
   --color-foreground: #1c1917;
-  --color-muted: #78716c;
+  /* Secondary text; still readable on surface (contrast above 4.5:1). */
+  --color-muted: #57534e;
+  /* Thin separators between the bars and the content. */
+  --color-border: #e7e5e4;
+  /* Links, the active section, the main button. */
   --color-accent: #4f46e5;
+  /* Background of the active section in the sidebar and of hovered buttons. */
+  --color-accent-soft: #e0e7ff;
+  /* Keyboard focus ring (focus-visible): always visible on background and surface. */
+  --color-focus: #4f46e5;
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -20,6 +32,9 @@
     --color-surface: #1c1917;
     --color-foreground: #f5f5f4;
     --color-muted: #a8a29e;
+    --color-border: #292524;
     --color-accent: #818cf8;
+    --color-accent-soft: #312e81;
+    --color-focus: #a5b4fc;
   }
 }
