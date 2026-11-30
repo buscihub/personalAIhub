@@ -7,9 +7,9 @@ Next.js (App Router) · TypeScript · Tailwind CSS v4 · Supabase · Vercel.
 La specifica completa è in [`docs/DESIGN_DOC.md`](docs/DESIGN_DOC.md), le decisioni motivate in
 [`docs/adr/`](docs/adr/), la cronologia in [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
-URL di produzione previsto: **https://personal-a-ihub.vercel.app** (Vercel collegato al repo GitHub, con
-un'anteprima per ogni branch). Sull'anteprima, il 30/11, il login con secondo fattore (password e codice di
-Google Authenticator) è stato verificato con l'utente vero; la produzione è da verificare dopo il merge.
+URL di produzione: **https://personal-a-ihub.vercel.app** (Vercel collegato al repo GitHub, con
+un'anteprima per ogni branch). L'app è online in produzione dal 30/11; il login con secondo fattore (password e codice di
+Google Authenticator) funziona. Il reset password è riuscito in anteprima ma non è ancora verificato in produzione.
 Si entra solo con l'account esistente: non c'è registrazione.
 
 ## Requisiti
@@ -51,6 +51,6 @@ Per fermare lo stack: `supabase stop`.
 
 ## Stato
 
-Fase 0 · Fondamenta: progetto, database, login con secondo fattore (TOTP), reset via email, navigazione e
-pagine segnaposto (Oggi, Inbox, Task, Note, Calendario, Revisioni). Anteprima su Vercel verificata il 30/11
-con utente e fattore veri; produzione da verificare dopo il merge.
+Fase 0 · Fondamenta chiusa: progetto, database, login con secondo fattore (TOTP), reset via email, navigazione e
+pagine segnaposto (Oggi, Inbox, Task, Note, Calendario, Revisioni). In produzione dal 30/11. Da verificare: reset
+password in produzione. Prossima: fase 1 · Nucleo SPACE.
