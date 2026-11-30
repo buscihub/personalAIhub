@@ -25,9 +25,11 @@ Una voce per task chiuso: data, task, cosa è cambiato.
   `lib/core/origin.ts` per l'indirizzo dell'app; rimosso `supabase/templates/recovery.html`; in
   `supabase/config.toml` redirect locali su `localhost:3000` e `3100` (E2E). Test aggiornati in `tests/app/`,
   `tests/db/auth.test.ts`, `tests/e2e/auth.spec.ts`; nuovo `tests/core/origin.test.ts`.
-- Verificato il 30/11: push e build dell'anteprima del commit 8e345b7 riusciti; accesso provato dall'autore con un
-  utente di prova.
-- Da verificare: reset con email vera, utente vero e fattore vero (Google Authenticator) sul dominio online.
+- Verificato il 30/11 sull'anteprima, commit 8e345b7: push e build riusciti; accesso provato con un utente di prova.
+- Verificato il 30/11 sull'anteprima, dopo il push di 0cb3e5e (build riuscita): utente vero unico, TOTP verificato,
+  sessione ancora attiva dopo il riavvio, `/` e `/inbox` bloccati con la sola password, Node 26.x; reset password con
+  email vera e codice TOTP riusciti; registrazione disattivata nel cloud.
+- Da verificare dopo il merge: produzione (`personal-a-ihub.vercel.app`).
 
 ## 2026-11-28 — 0.5 Secondo fattore TOTP obbligatorio
 

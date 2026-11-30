@@ -232,7 +232,10 @@ l'interfaccia.
 `with check`: le policy restrittive si combinano in AND con le altre, quindi senza `aal2` nessuna operazione
 passa, qualunque cosa dicano le policy di proprietà. Lo stesso controllo c'è nell'app, su pagine, route
 handler e server action (una sessione `aal1` viene mandata alla verifica del codice): l'app dà l'esperienza
-giusta, il database garantisce il divieto.
+giusta, il database garantisce il divieto. Eccezioni volute al controllo `aal2` nell'app: `/login`, la richiesta di
+reset (`/reset-password`), `/auth/confirm` (scambio del codice del link), `/mfa/*` (bastano utente e `aal1`) e il
+logout (server action senza controllo: uscire senza sessione è innocuo). Nessuna di queste legge dati: il database
+resta chiuso comunque.
 
 - **RLS attiva su ogni tabella** (regola 3), anche sulle tabelle segnaposto quando nascono.
 - **Nessuna tabella di membri** e nessuna funzione di appartenenza: il proprietario è `user_id`.
@@ -351,11 +354,11 @@ verificato.
 
 **Fase 0 · Fondamenta**
 - [x] 0.1 Adozione del metodo officina: design doc dalle bozze, `.claude/officina.json`, CHANGELOG, ADR delle decisioni motivate, `scripts/check-task-docs.mjs`
-- [x] 0.2 Scaffold Next.js + TypeScript ("Hub personale"), Tailwind CSS v4 (ADR-0007), ESLint, Prettier, Vitest, script `check`; Node 26 LTS in `engines` e `.nvmrc` (aggiornare Node in locale)
+- [x] 0.2 Scaffold Next.js + TypeScript ("Hub personale"), Tailwind CSS v4 (ADR-0007), ESLint, Prettier, Vitest, script `check`; Node 26 LTS in `engines` e `.nvmrc`
 - [x] 0.3 Supabase: nuovo progetto cloud (piano Free, eu-central-1), CLI, ambiente locale, tipi generati, script `db:types` e `test:db`
 - [x] 0.4 Login con email + password (Supabase Auth), registrazione pubblica disattivata, reset password via email, sessione che resta attiva su ogni dispositivo, protezione delle pagine; decisione (ADR) su `cacheComponents`/`partialPrefetching` di Next 16, lasciati spenti nel task 0.2
 - [x] 0.5 Secondo fattore TOTP obbligatorio (Supabase Auth MFA): registrazione del fattore, richiesta del codice al login, controllo `aal2` su pagine, route handler e server action; test della sessione `aal1` (D23)
-- [x] 0.6 `lib/core/time.ts` con test; layout (navigazione mobile-first); deploy su Vercel collegato al repo GitHub, dominio `*.vercel.app`
+- [x] 0.6 `lib/core/time.ts` con test; layout (navigazione mobile-first); deploy su Vercel collegato al repo GitHub, dominio `*.vercel.app` (verificato sull'anteprima; produzione da verificare dopo il merge)
 - **Uscita:** URL pubblico che chiede login e codice TOTP, senza possibilità di registrarsi; il fattore è registrato; una sessione con la sola password non arriva a nessuna pagina; dopo l'accesso, layout vuoto con la navigazione; test di login e secondo fattore verdi; `npm run check` verde.
 
 **Fase 1 · Nucleo SPACE**
@@ -458,7 +461,7 @@ dipendono. Numerazione ereditata dalle bozze (D1–D6, D10–D12 sono decise: §
 | D16 | Come nasce l'unico account? | Nessuno deve potersi registrare | 0.4 | **risolta (27/11/2026):** registrazione pubblica disattivata in Supabase Auth, unico utente creato dalla dashboard, reset password via email; nessuna pagina di registrazione nell'app (§3.4, ADR-0002) |
 | D17 | Progetto Supabase cloud: esiste già? In che regione? | Ambiente cloud del database | 0.3 | **risolta (27/11/2026):** non esiste; se ne crea uno nuovo nel task 0.3, piano Free, regione Francoforte (eu-central-1) |
 | D18 | Nome del progetto | `package.json`, titolo e manifest della PWA | 0.2 | **risolta (27/11/2026):** titolo "Hub personale", nome breve della PWA "Hub", repo `personalAIhub` |
-| D19 | Versione di Node | Allineare locale e Vercel | 0.2 | **risolta (27/11/2026):** Node 26 LTS, fissato in `engines` e `.nvmrc` nel task 0.2; Node in locale (25) va aggiornato; si ripiega su Node 24 solo se una dipendenza è incompatibile |
+| D19 | Versione di Node | Allineare locale e Vercel | 0.2 | **risolta (27/11/2026):** Node 26 LTS, fissato in `engines` e `.nvmrc` nel task 0.2; Node 26.x su Vercel confermato il 30/11/2026; si ripiega su Node 24 solo se una dipendenza è incompatibile |
 | D20 | Deploy su Vercel: progetto collegato al repo GitHub, dominio `*.vercel.app`? | Come arriva online l'app | 0.6 | **risolta (27/11/2026):** Vercel collegato al repo GitHub `personalAIhub`, dominio `*.vercel.app` |
 | D21 | Il vecchio `.env.local` di PersonalOS si svuota o si tiene? | Conteneva i segreti del vecchio progetto (ignorato da git) | 0.2 | **risolta (27/11/2026):** svuotato, senza copie |
 | D22 | Eventi Google: letti al volo o salvati come copie in sola lettura (`events.source = google`)? | Le bozze dicono "non salvati come copia modificabile" ma lo schema prevede `source = google` | 3.4 | aperta |

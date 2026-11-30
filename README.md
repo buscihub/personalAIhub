@@ -8,8 +8,9 @@ La specifica completa è in [`docs/DESIGN_DOC.md`](docs/DESIGN_DOC.md), le decis
 [`docs/adr/`](docs/adr/), la cronologia in [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
 URL di produzione previsto: **https://personal-a-ihub.vercel.app** (Vercel collegato al repo GitHub, con
-un'anteprima per ogni branch; anteprima del branch compilata il 30/11; accesso provato con un utente di prova, utente e fattore veri da verificare). Si entra solo con l'account esistente, password e codice di Google
-Authenticator: non c'è registrazione.
+un'anteprima per ogni branch). Sull'anteprima, il 30/11, il login con secondo fattore (password e codice di
+Google Authenticator) è stato verificato con l'utente vero; la produzione è da verificare dopo il merge.
+Si entra solo con l'account esistente: non c'è registrazione.
 
 ## Requisiti
 
@@ -29,8 +30,9 @@ Authenticator: non c'è registrazione.
 6. L'unico utente si crea dalla dashboard di Supabase (Studio locale, indirizzo in `supabase status`): nell'app
    non c'è registrazione. Al primo accesso l'app chiede di registrare il secondo fattore in Google
    Authenticator. Le email di reset password in locale si leggono in Mailpit (indirizzo in `supabase status`).
-   Il link di reset va aperto nello stesso browser da cui è stato chiesto. Nel cloud le email partono solo verso gli
-   indirizzi del team Supabase, con un limite basso di invii l'ora.
+   Il link di reset va aperto nello stesso browser da cui è stato chiesto. Nel cloud le email partono solo verso
+   gli indirizzi del team Supabase (piano Free, senza SMTP proprio) e con un limite basso di invii l'ora:
+   vedi [ADR-0010](docs/adr/0010-reset-con-link-standard-pkce.md).
 
 Per fermare lo stack: `supabase stop`.
 
@@ -50,4 +52,5 @@ Per fermare lo stack: `supabase stop`.
 ## Stato
 
 Fase 0 · Fondamenta: progetto, database, login con secondo fattore (TOTP), reset via email, navigazione e
-pagine segnaposto (Oggi, Inbox, Task, Note, Calendario, Revisioni); anteprima su Vercel compilata, utente e fattore veri da verificare.
+pagine segnaposto (Oggi, Inbox, Task, Note, Calendario, Revisioni). Anteprima su Vercel verificata il 30/11
+con utente e fattore veri; produzione da verificare dopo il merge.

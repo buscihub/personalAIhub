@@ -18,7 +18,7 @@ di una sessione a un'altra.
 `cacheComponents: true` e `partialPrefetching: true` in `next.config.ts` dalla fase 0, con queste regole:
 
 1. il guscio statico (layout, navigazione, testi fissi) si prerenderizza e **non contiene nulla di personale**;
-2. ogni lettura della sessione (`requireUser()`, più avanti `requireAal2()`) avviene in un componente dentro
+2. ogni lettura della sessione (`requireUser()`, `requireAal2()`) avviene in un componente dentro
    un `<Suspense>`, oppure in un route handler o in una server action (già dinamici), mai al livello più alto
    di un layout;
 3. **nessun `"use cache"` su dati che dipendono dall'utente** (rischio di servire i dati di una sessione a
@@ -38,7 +38,8 @@ di una sessione a un'altra.
 ## Conseguenze
 
 - Ogni pagina protetta è fatta di guscio statico + "buco" dinamico in `<Suspense>`; un errore di struttura si
-  vede solo con `npm run build`, per questo il build è nei check dei task 0.4, 0.5 e 0.6.
+  vede solo con `npm run build`, per questo il build va lanciato nei task che toccano `app/`, `components/` o `lib/`
+  (non è in `npm run check`).
 - La protezione non si appoggia mai alla cache: il controllo della sessione si ripete a ogni richiesta, in
   pagine, route handler e server action.
 - Caching di dati per utente (per esempio con `"use cache: private"` o con l'id utente come chiave) è
