@@ -1,5 +1,6 @@
+import { Suspense } from "react";
 import { LogoutButton } from "./logout-button";
-import { NavLinks } from "./nav-links";
+import { NavLinks, SectionList } from "./nav-links";
 
 // Navigation of the Organizzazione module, mobile-first (ADR-0007, ADR-0012):
 // - phone: two glass layers above the content. App name and "Esci" in a bar that stays at the
@@ -23,7 +24,9 @@ export function AppNav() {
         aria-label="Sezioni"
         className="pointer-events-none fixed inset-x-0 bottom-0 px-3 pb-nav-gap max-[22.5rem]:px-1 md:pointer-events-auto md:static md:pb-0"
       >
-        <NavLinks />
+        <Suspense fallback={<SectionList pathname={null} />}>
+          <NavLinks />
+        </Suspense>
       </nav>
     </aside>
   );

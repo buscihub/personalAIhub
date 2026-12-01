@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { useFormStatus } from "react-dom";
 import { FormMessage } from "@/components/forms/form-message";
+import { runAction } from "@/components/forms/run-action";
 import { Button } from "./button";
 
 export type ConfirmResult = { error: string | null };
@@ -10,7 +11,7 @@ export type ConfirmResult = { error: string | null };
 // A button that asks before doing something that cannot be undone. Built on the native <dialog>
 // (ADR-0012): showModal() gives the focus trap, the inert page behind, Esc and role="dialog".
 // `fields` become hidden inputs of the form: the action reads them from its FormData.
-// On an error the dialog stays open and shows it; otherwise it closes.
+// On an error, returned or thrown, the dialog stays open and shows it; otherwise it closes.
 export function ConfirmDialog({
   triggerLabel,
   title,
@@ -41,7 +42,7 @@ export function ConfirmDialog({
 
   async function submit(formData: FormData) {
     setError(null);
-    const result = await action(formData);
+    const result = await runAction(action(formData));
     if (result.error) setError(result.error);
     else dialogRef.current?.close();
   }

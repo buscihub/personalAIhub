@@ -5,17 +5,21 @@ import { usePathname } from "next/navigation";
 import { NAV_SECTIONS, isActiveSection } from "./sections";
 
 // The section links. A Client Component only because the active link depends on the current
-// URL (usePathname). All the routes are static, so the pathname is known while prerendering:
-// the links are part of the static shell, with no <Suspense> needed (ADR-0008).
+// URL (usePathname). On a static route the pathname is known while prerendering; on one with a
+// parameter (/task/[id]) it is not, and usePathname suspends: AppNav wraps this in <Suspense> with
+// the same links, none of them active, so they are in every static shell (ADR-0008).
+export function NavLinks() {
+  return <SectionList pathname={usePathname()} />;
+}
+
 // Phone: a row of six cells (floating glass bar); each is as wide as its word plus a share of the
 // room left, so the long names fit (a little smaller below 360 px). From md (tablet) up: a
 // vertical list.
-export function NavLinks() {
-  const pathname = usePathname();
+export function SectionList({ pathname }: { pathname: string | null }) {
   return (
     <ul className="pointer-events-auto flex h-nav-bar items-center rounded-full p-1 max-md:border max-md:glass md:h-auto md:flex-col md:items-stretch md:gap-1 md:p-0">
       {NAV_SECTIONS.map(({ href, label }) => {
-        const active = isActiveSection(href, pathname);
+        const active = pathname !== null && isActiveSection(href, pathname);
         return (
           <li key={href} className="flex-auto">
             <Link

@@ -7,6 +7,18 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-01 — 1.2 Moduli task: test `requireAal2()`, repository e pagine
+
+- Nuova dipendenza `zod`. `lib/modules/` (repository dei task), `lib/db/errors.ts`, `lib/core/areas.ts`.
+- Pagine task in `app/(organizzazione)/task/` (elenco con filtri per area, anche "Senza area", priorità e stato;
+  dettaglio `[id]`; form di creazione e modifica; completa ed elimina) con `actions.ts`, `messages.ts` e `error.tsx`;
+  in `components/forms/` `run-action.ts`, `use-form-action.ts`, `messages.ts`.
+- Chiusi i rilievi di 1.8 su `ConfirmDialog` e sulla riga task (`components/ui/`).
+- Test: `tests/app/require-aal2-coverage.test.ts` (impone `requireAal2()` a pagine, server action e route handler),
+  `task-actions`, `run-action`, `tests/db/tasks-repository.test.ts`, `tests/modules/`, `tests/e2e/tasks.spec.ts`.
+  Verificati: `npm run check` 482 test, `test:db` 77, build, E2E 22. Nessuna migrazione.
+- Non verificati Safari/WebKit e iPhone reale.
+
 ## 2026-12-01 — 1.8 Design: direzione visiva, token e componenti base
 
 - Direzione visiva in [ADR-0012](adr/0012-direzione-visiva.md); token in `app/globals.css` (vetro all'88% nel tema

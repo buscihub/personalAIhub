@@ -137,6 +137,7 @@ test("an aal1 session (password only) reaches no protected page", async ({
     ["/reset-password/new", "/mfa/verify?next=%2Freset-password%2Fnew"],
     ["/inbox", "/mfa/verify?next=%2Finbox"],
     ["/task", "/mfa/verify?next=%2Ftask"],
+    ["/task/1", "/mfa/verify?next=%2Ftask%2F1"],
     ["/revisioni", "/mfa/verify?next=%2Frevisioni"],
   ]) {
     await page.goto(path);

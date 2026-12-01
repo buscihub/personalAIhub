@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
-import type { TestUser } from "./supabase";
+import { totpCode } from "@/tests/helpers/totp";
+import { createTestUser, enrollVerifiedTotp, type TestUser } from "./supabase";
 
 // Password step only: afterwards the session is aal1.
 export async function loginWithPassword(page: Page, user: TestUser) {
@@ -19,4 +20,18 @@ export async function submitCode(page: Page, code: string, button: string) {
 export function currentPath(page: Page): string {
   const url = new URL(page.url());
   return `${url.pathname}${url.search}`;
+}
+
+// A new user, signed in with the second factor, on the home page. Whoever calls this deletes the
+// user at the end.
+export async function signInNewUser(
+  page: Page,
+  email: string,
+): Promise<TestUser> {
+  const user = await createTestUser(email);
+  const secret = await enrollVerifiedTotp(user);
+  await loginWithPassword(page, user);
+  await submitCode(page, totpCode(secret), "Verifica");
+  await expect(page).toHaveURL(/\/$/);
+  return user;
 }

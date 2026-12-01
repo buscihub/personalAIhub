@@ -374,7 +374,7 @@ verificato.
 
 **Fase 1 · Nucleo SPACE**
 - [x] 1.1 Migrazione: `areas` (con le 7 aree) e `tasks`, RLS (proprietà + `aal2` restrittiva) e test RLS
-- [ ] 1.2 Test che impone `requireAal2()` a pagine, server action e route handler; repository e pagine task: crea, modifica, completa, elimina, filtri per area (anche "Senza area")/priorità/stato
+- [x] 1.2 Test che impone `requireAal2()` a pagine, server action e route handler; repository e pagine task: crea, modifica, completa, elimina, filtri per area (anche "Senza area")/priorità/stato
 - [ ] 1.3 Migrazione + repository + pagina `notes` (Markdown, link)
 - [ ] 1.4 Migrazione `inbox_items` e funzione di smistamento (ADR prima del codice); pagina Inbox con campo di cattura, smistamento manuale (→ task / nota), Scarta e vista "Scartate" (ripristina, elimina)
   - Eccezione temporanea alla regola 7 (fino al 2.3): la cattura è un campo nella pagina Inbox con una sola bozza

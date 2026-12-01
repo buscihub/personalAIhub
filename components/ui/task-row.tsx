@@ -16,7 +16,7 @@ export type TaskRowProps = {
   onCheck: (formData: FormData) => void | Promise<void>;
 };
 
-// A task in a list: check, title with its details (opens the task), area. Plain data only, so it
+// A task in a list: check, then title, details and area (they open the task). Plain data only, so it
 // works the same in every list. The check is a form: it works before the JavaScript loads.
 // Rows go inside a <ul>; focus rings are drawn inside the row, where a rounded list cannot cut
 // them.
@@ -57,22 +57,31 @@ export function TaskRow({
       </form>
       <Link
         href={href}
-        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-lg px-1 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-1 rounded-lg px-1 py-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
       >
+        {/* The title has the whole width, the rest goes below it: next to a badge it would be
+            left with a third of a phone. Three lines at most (screen readers get all of it, the
+            task page too). */}
         <span
-          className={`wrap-break-word ${done ? "text-muted line-through" : ""}`}
+          className={`line-clamp-3 wrap-break-word ${done ? "text-muted line-through" : ""}`}
         >
           {title}
         </span>
-        {details && (
-          <span className={`text-sm ${late ? "text-danger" : "text-muted"}`}>
-            {/* Red is not enough on its own: the state is also said. */}
-            {late && <span className="sr-only">In ritardo: </span>}
-            {details}
+        {(details || area) && (
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {details && (
+              <span
+                className={`text-sm ${late ? "text-danger" : "text-muted"}`}
+              >
+                {/* Red is not enough on its own: the state is also said. */}
+                {late && <span className="sr-only">In ritardo: </span>}
+                {details}
+              </span>
+            )}
+            {area && <AreaBadge {...area} />}
           </span>
         )}
       </Link>
-      {area && <AreaBadge {...area} />}
     </li>
   );
 }

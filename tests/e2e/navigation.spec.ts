@@ -1,11 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { loginWithPassword, submitCode } from "./helpers/pages";
-import {
-  createTestUser,
-  deleteUsersByEmail,
-  enrollVerifiedTotp,
-} from "./helpers/supabase";
-import { totpCode } from "@/tests/helpers/totp";
+import { signInNewUser } from "./helpers/pages";
+import { deleteUsersByEmail } from "./helpers/supabase";
 
 // Task 0.6: after login + code, the navigation is visible and every section opens its page,
 // on a phone (bottom bar) and on a desktop (sidebar).
@@ -13,7 +8,8 @@ import { totpCode } from "@/tests/helpers/totp";
 const SECTIONS = [
   { label: "Oggi", path: "/" },
   { label: "Inbox", path: "/inbox" },
-  { label: "Task", path: "/task" },
+  // The first real page (task 1.2): its own content instead of the placeholder.
+  { label: "Task", path: "/task", content: "Nessun task da completare." },
   { label: "Note", path: "/note" },
   { label: "Calendario", path: "/calendario" },
   { label: "Revisioni", path: "/revisioni" },
@@ -28,17 +24,13 @@ test.afterAll(async () => {
 async function signIn(page: Page, name: string) {
   const email = `e2e-nav-${name}@example.invalid`;
   emails.push(email);
-  const user = await createTestUser(email);
-  const secret = await enrollVerifiedTotp(user);
-  await loginWithPassword(page, user);
-  await submitCode(page, totpCode(secret), "Verifica");
-  await expect(page).toHaveURL(/\/$/);
+  await signInNewUser(page, email);
 }
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Sezioni" });
 
 async function visitEverySection(page: Page) {
-  for (const { label, path } of SECTIONS) {
+  for (const { label, path, content = /In arrivo/ } of SECTIONS) {
     await nav(page).getByRole("link", { name: label, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path === "/" ? "" : path}/?$`));
     expect(new URL(page.url()).pathname).toBe(path);
@@ -52,10 +44,7 @@ async function visitEverySection(page: Page) {
     // Next keeps the pages already visited mounted but hidden (React <Activity>): only the
     // visible text counts.
     await expect(
-      page
-        .getByRole("main")
-        .getByText(/In arrivo/)
-        .filter({ visible: true }),
+      page.getByRole("main").getByText(content).filter({ visible: true }),
     ).toHaveCount(1);
   }
 }

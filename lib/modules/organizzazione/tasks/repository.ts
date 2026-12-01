@@ -1,0 +1,110 @@
+import { FOREIGN_KEY_VIOLATION, databaseFailure } from "@/lib/db/errors";
+import { createSupabaseServerClient } from "@/lib/db/supabase/server";
+import type { NewTask, TaskChanges } from "./schema";
+import { ANY_STATUS, NONE, type Task, type TaskFilters } from "./values";
+
+// Repository of the tasks: the only code that touches the `tasks` table (rules 2 and 8). No filter
+// by user here: RLS gives each session its own rows and nothing without aal2 (§3.4). An expected
+// refusal is a result; anything else throws.
+
+const COLUMNS =
+  "id, title, notes, status, priority, due_date, area_id, updated_at";
+
+// Due date first (the ones without it last), then priority: the enum is declared high, medium,
+// low, so ascending order is the right one. The last two make the order stable.
+export async function listTasks(filters: TaskFilters = {}): Promise<Task[]> {
+  const supabase = await createSupabaseServerClient();
+  let query = supabase.from("tasks").select(COLUMNS);
+
+  if (filters.status === undefined) query = query.neq("status", "done");
+  else if (filters.status !== ANY_STATUS)
+    query = query.eq("status", filters.status);
+
+  if (filters.area === NONE) query = query.is("area_id", null);
+  else if (filters.area) query = query.eq("area_id", filters.area);
+
+  if (filters.priority === NONE) query = query.is("priority", null);
+  else if (filters.priority) query = query.eq("priority", filters.priority);
+
+  const { data, error } = await query
+    .order("due_date", { ascending: true, nullsFirst: false })
+    .order("priority", { ascending: true, nullsFirst: false })
+    .order("created_at")
+    .order("id");
+  if (error) throw databaseFailure("tasks.list", error);
+  return data;
+}
+
+export async function getTask(id: string): Promise<Task | null> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .select(COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw databaseFailure("tasks.get", error);
+  return data;
+}
+
+export type TaskWriteResult =
+  | { ok: true; task: Task }
+  // unknown_area: it does not exist, or it belongs to someone else (the composite foreign key).
+  | { ok: false; reason: "unknown_area" | "not_found" };
+
+// user_id is left to the database (default auth.uid()).
+export async function createTask(task: NewTask): Promise<TaskWriteResult> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .insert(task)
+    .select(COLUMNS)
+    .single();
+  if (error?.code === FOREIGN_KEY_VIOLATION)
+    return { ok: false, reason: "unknown_area" };
+  if (error) throw databaseFailure("tasks.create", error);
+  return { ok: true, task: data };
+}
+
+// completed_at and updated_at follow from the triggers.
+export async function updateTask(
+  id: string,
+  changes: TaskChanges,
+): Promise<TaskWriteResult> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .update(changes)
+    .eq("id", id)
+    .select(COLUMNS)
+    .maybeSingle();
+  if (error?.code === FOREIGN_KEY_VIOLATION)
+    return { ok: false, reason: "unknown_area" };
+  if (error) throw databaseFailure("tasks.update", error);
+  return data ? { ok: true, task: data } : { ok: false, reason: "not_found" };
+}
+
+// Reopening gives "todo", and only to a task that is done: an old page must not take a task back
+// from "in progress". A task that is gone, or already in that state, is left as it is.
+export async function setTaskDone(id: string, done: boolean): Promise<void> {
+  const supabase = await createSupabaseServerClient();
+  const update = supabase
+    .from("tasks")
+    .update({ status: done ? "done" : "todo" })
+    .eq("id", id);
+  const { error } = await (done
+    ? update.neq("status", "done")
+    : update.eq("status", "done"));
+  if (error) throw databaseFailure("tasks.setDone", error);
+}
+
+// False if there was nothing to delete.
+export async function deleteTask(id: string): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .delete()
+    .eq("id", id)
+    .select("id");
+  if (error) throw databaseFailure("tasks.delete", error);
+  return data.length > 0;
+}

@@ -48,8 +48,8 @@ supabase db query --file supabase/default_areas.sql
 
 Il comando si può ripetere: le aree con un nome già presente non cambiano (una rinominata torna invece col nome
 originale). Lo script assegna anche il colore di ogni area ([ADR-0012](docs/adr/0012-direzione-visiva.md)); la
-migrazione `area_colors` lo imposta sulle aree esistenti che ne sono prive. `supabase db reset` riapplica le migrazioni e cancella tutti i dati locali: dopo, ricrea l'utente e rilancia
-il comando.
+migrazione `area_colors` lo imposta sulle aree esistenti che ne sono prive. `supabase db reset` riapplica le
+migrazioni e cancella tutti i dati locali: dopo, ricrea l'utente e rilancia il comando.
 
 ## Comandi
 
@@ -60,7 +60,7 @@ il comando.
 | `npm run build` | build di produzione |
 | `npm run check` | lint, typecheck, formattazione e test: deve essere verde a ogni modifica |
 | `npm run test:db` | test sul database locale (richiede `supabase start`; non fa parte di `check`) |
-| `npm run test:e2e` | test Playwright di login, secondo fattore e navigazione contro lo stack locale (richiede `supabase start` e, una volta, `npx playwright install chromium`; non fa parte di `check`) |
+| `npm run test:e2e` | test Playwright di login, secondo fattore, navigazione e task contro lo stack locale (richiede `supabase start` e, una volta, `npx playwright install chromium`; non fa parte di `check`) |
 | `npm run db:types` | rigenera `lib/db/database.types.ts` dallo stack locale |
 | `npm run format` | formatta il codice con Prettier |
 

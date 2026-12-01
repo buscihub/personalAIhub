@@ -1,0 +1,349 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { NewTask } from "@/lib/modules/organizzazione/tasks/schema";
+import {
+  createTestUser,
+  deleteUsersByEmail,
+  enrollTotp,
+  signedInClient,
+  type DbClient,
+} from "@/tests/helpers/users";
+
+// Task 1.2: the repositories of tasks and areas against the local database. The client of the
+// request (cookies) is replaced by one signed in here: RLS and triggers are the real ones.
+
+let session: DbClient;
+vi.mock("@/lib/db/supabase/server", () => ({
+  createSupabaseServerClient: async () => session,
+}));
+
+const { createTask, deleteTask, getTask, listTasks, setTaskDone, updateTask } =
+  await import("@/lib/modules/organizzazione/tasks/repository");
+const { listAreas, selectableAreas } = await import("@/lib/core/areas");
+
+const OWNER = "repo-tasks-owner@example.invalid";
+const OTHER = "repo-tasks-other@example.invalid";
+const NO_ONE = "00000000-0000-4000-8000-000000000000";
+
+let owner: DbClient;
+let ownerAal1: DbClient;
+let other: DbClient;
+let studio: string;
+let archived: string;
+let otherArea: string;
+
+async function createArea(
+  client: DbClient,
+  area: { name: string; sort_order?: number; archived?: boolean },
+) {
+  const { data, error } = await client
+    .from("areas")
+    .insert(area)
+    .select("id")
+    .single();
+  if (error) throw error;
+  return data.id;
+}
+
+beforeAll(async () => {
+  const user = await createTestUser(OWNER);
+  owner = (await enrollTotp(user)).client;
+  ownerAal1 = await signedInClient(user);
+  other = (await enrollTotp(await createTestUser(OTHER))).client;
+  archived = await createArea(owner, {
+    name: "Vecchia",
+    sort_order: 2,
+    archived: true,
+  });
+  studio = await createArea(owner, { name: "Studio", sort_order: 1 });
+  otherArea = await createArea(other, { name: "Altrui" });
+});
+
+afterAll(async () => {
+  await deleteUsersByEmail(OWNER);
+  await deleteUsersByEmail(OTHER);
+});
+
+beforeEach(() => {
+  session = owner;
+});
+
+afterEach(async () => {
+  for (const client of [owner, other]) {
+    const { error } = await client.from("tasks").delete().neq("id", NO_ONE);
+    if (error) throw error;
+  }
+});
+
+const newTask = (fields: Partial<NewTask> = {}): NewTask => ({
+  title: "Ripassare",
+  notes: null,
+  priority: null,
+  due_date: null,
+  area_id: null,
+  ...fields,
+});
+
+async function create(fields: Partial<NewTask> = {}) {
+  const result = await createTask(newTask(fields));
+  if (!result.ok) throw new Error(result.reason);
+  return result.task;
+}
+
+const titles = async (...filters: Parameters<typeof listTasks>) =>
+  (await listTasks(...filters)).map(({ title }) => title);
+
+async function completedAt(id: string) {
+  const { data, error } = await owner
+    .from("tasks")
+    .select("completed_at")
+    .eq("id", id)
+    .single();
+  if (error) throw error;
+  return data.completed_at;
+}
+
+describe("create and read", () => {
+  it("creates a task with only the title", async () => {
+    const task = await create();
+    expect(task).toMatchObject({ ...newTask(), status: "todo" });
+    expect(await getTask(task.id)).toEqual(task);
+  });
+
+  it("creates a task with every field", async () => {
+    const fields = newTask({
+      notes: "Capitolo 3\nEsercizi",
+      priority: "high",
+      due_date: "2028-02-29",
+      area_id: studio,
+    });
+    expect(await create(fields)).toMatchObject(fields);
+  });
+
+  it("gives null for an id that does not exist", async () => {
+    expect(await getTask(NO_ONE)).toBeNull();
+  });
+
+  it.each([["of someone else"], ["that does not exist"]])(
+    "refuses an area %s",
+    async (which) => {
+      const area_id = which === "of someone else" ? otherArea : NO_ONE;
+      expect(await createTask(newTask({ area_id }))).toEqual({
+        ok: false,
+        reason: "unknown_area",
+      });
+      expect(await listTasks()).toEqual([]);
+    },
+  );
+
+  it("throws on what the schema should have stopped, without quoting the row", async () => {
+    const failure = createTask(newTask({ title: "  ", notes: "secret" }));
+    await expect(failure).rejects.toThrow(
+      /^\[db\] tasks\.create failed \(23514\)$/,
+    );
+  });
+});
+
+describe("update", () => {
+  it("changes every field", async () => {
+    const { id } = await create({ due_date: "2026-12-01", area_id: studio });
+    const changes = {
+      ...newTask({ title: "Esame", priority: "low", notes: "Aula 2" }),
+      status: "in_progress" as const,
+    };
+    expect(await updateTask(id, changes)).toMatchObject({
+      ok: true,
+      task: { id, ...changes },
+    });
+    expect(await getTask(id)).toMatchObject(changes);
+  });
+
+  it("gives a new updated_at at each change (the key of the form)", async () => {
+    const task = await create();
+    const result = await updateTask(task.id, { ...newTask(), status: "todo" });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.task.updated_at).not.toBe(task.updated_at);
+  });
+
+  it("refuses an unknown area and changes nothing", async () => {
+    const task = await create({ area_id: studio });
+    expect(
+      await updateTask(task.id, {
+        ...newTask({ title: "Altro", area_id: otherArea }),
+        status: "done",
+      }),
+    ).toEqual({ ok: false, reason: "unknown_area" });
+    expect(await getTask(task.id)).toEqual(task);
+  });
+
+  it("says that a task is gone", async () => {
+    expect(await updateTask(NO_ONE, { ...newTask(), status: "todo" })).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+  });
+});
+
+describe("setTaskDone", () => {
+  it("completes and reopens", async () => {
+    const { id } = await create();
+    await setTaskDone(id, true);
+    expect((await getTask(id))?.status).toBe("done");
+    expect(await completedAt(id)).not.toBeNull();
+    await setTaskDone(id, false);
+    expect((await getTask(id))?.status).toBe("todo");
+    expect(await completedAt(id)).toBeNull();
+  });
+
+  it("does not move the completion date of a task already done", async () => {
+    const { id } = await create();
+    await setTaskDone(id, true);
+    const before = await completedAt(id);
+    await setTaskDone(id, true);
+    expect(await completedAt(id)).toBe(before);
+  });
+
+  it("does not take a task back from 'in progress'", async () => {
+    const { id } = await create();
+    await updateTask(id, { ...newTask(), status: "in_progress" });
+    await setTaskDone(id, false);
+    expect((await getTask(id))?.status).toBe("in_progress");
+  });
+
+  it("does nothing for a task that is gone", async () => {
+    await expect(setTaskDone(NO_ONE, true)).resolves.toBeUndefined();
+  });
+});
+
+describe("delete", () => {
+  it("deletes one task, once", async () => {
+    const { id } = await create();
+    await create({ title: "Resta" });
+    expect(await deleteTask(id)).toBe(true);
+    expect(await deleteTask(id)).toBe(false);
+    expect(await titles()).toEqual(["Resta"]);
+  });
+});
+
+describe("list", () => {
+  it("sorts by due date (none last), then priority (none last), then creation", async () => {
+    await create({ title: "8 niente" });
+    await create({ title: "9 niente, dopo" });
+    await create({ title: "7 bassa", priority: "low" });
+    await create({ title: "6 alta", priority: "high" });
+    await create({ title: "5 dopo, alta", due_date: "2027-01-02" });
+    await create({ title: "4 senza priorità", due_date: "2026-12-31" });
+    await create({
+      title: "3 bassa",
+      due_date: "2026-12-31",
+      priority: "low",
+    });
+    await create({
+      title: "2 media",
+      due_date: "2026-12-31",
+      priority: "medium",
+    });
+    await create({
+      title: "1 alta",
+      due_date: "2026-12-31",
+      priority: "high",
+    });
+    expect((await titles()).map((title) => title[0]).join("")).toBe(
+      "123456789",
+    );
+  });
+
+  it("hides the completed tasks unless asked for", async () => {
+    await create({ title: "da fare", due_date: "2026-12-01" });
+    const working = await create({ title: "in corso", due_date: "2026-12-02" });
+    await updateTask(working.id, {
+      ...newTask({ title: "in corso", due_date: "2026-12-02" }),
+      status: "in_progress",
+    });
+    const done = await create({ title: "fatto", due_date: "2026-12-03" });
+    await setTaskDone(done.id, true);
+
+    expect(await titles()).toEqual(["da fare", "in corso"]);
+    expect(await titles({ status: "todo" })).toEqual(["da fare"]);
+    expect(await titles({ status: "in_progress" })).toEqual(["in corso"]);
+    expect(await titles({ status: "done" })).toEqual(["fatto"]);
+    expect(await titles({ status: "all" })).toEqual([
+      "da fare",
+      "in corso",
+      "fatto",
+    ]);
+  });
+
+  it("filters by area and priority, also by their absence", async () => {
+    await create({ title: "studio", area_id: studio, priority: "high" });
+    await create({ title: "vecchia", area_id: archived, priority: "low" });
+    await create({ title: "senza area", priority: "high" });
+    await create({ title: "senza niente", area_id: studio });
+
+    expect(await titles({ area: archived })).toEqual(["vecchia"]);
+    expect(await titles({ area: "none" })).toEqual(["senza area"]);
+    expect(await titles({ area: NO_ONE })).toEqual([]);
+    expect(await titles({ priority: "high" })).toEqual([
+      "studio",
+      "senza area",
+    ]);
+    expect(await titles({ priority: "none" })).toEqual(["senza niente"]);
+    expect(await titles({ area: studio, priority: "high" })).toEqual([
+      "studio",
+    ]);
+  });
+});
+
+describe("areas", () => {
+  it("lists them in the user's order, archived included", async () => {
+    expect((await listAreas()).map(({ name }) => name)).toEqual([
+      "Studio",
+      "Vecchia",
+    ]);
+  });
+
+  it("offers the active ones, and the current one even if archived", async () => {
+    const areas = await listAreas();
+    const names = (current?: string) =>
+      selectableAreas(areas, current).map(({ name }) => name);
+    expect(names()).toEqual(["Studio"]);
+    expect(names(archived)).toEqual(["Studio", "Vecchia"]);
+  });
+});
+
+describe("other sessions", () => {
+  it("see and change nothing: another user", async () => {
+    const task = await create();
+    session = other;
+    expect(await listTasks({ status: "all" })).toEqual([]);
+    expect(await getTask(task.id)).toBeNull();
+    expect(
+      await updateTask(task.id, { ...newTask(), status: "done" }),
+    ).toMatchObject({ reason: "not_found" });
+    await setTaskDone(task.id, true);
+    expect(await deleteTask(task.id)).toBe(false);
+    session = owner;
+    expect(await getTask(task.id)).toEqual(task);
+  });
+
+  it("see and change nothing: the owner without the second factor (aal1)", async () => {
+    const task = await create();
+    session = ownerAal1;
+    expect(await listTasks({ status: "all" })).toEqual([]);
+    expect(await listAreas()).toEqual([]);
+    expect(await getTask(task.id)).toBeNull();
+    await expect(createTask(newTask())).rejects.toThrow("(42501)");
+    await setTaskDone(task.id, true);
+    expect(await deleteTask(task.id)).toBe(false);
+    session = owner;
+    expect(await getTask(task.id)).toEqual(task);
+  });
+});
