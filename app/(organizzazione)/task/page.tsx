@@ -1,17 +1,15 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { TaskRow } from "@/components/ui/task-row";
 import { listAreas, selectableAreas } from "@/lib/core/areas";
 import { NONE } from "@/lib/core/filters";
 import { TASKS_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
 import { today } from "@/lib/core/time";
-import { taskDetails } from "@/lib/modules/organizzazione/tasks/details";
 import { listTasks } from "@/lib/modules/organizzazione/tasks/repository";
 import { parseTaskFilters } from "@/lib/modules/organizzazione/tasks/schema";
-import { setTaskDoneAction } from "./actions";
 import { NewTaskForm } from "./new-task-form";
 import { TaskFilters } from "./task-filters";
+import { TaskList } from "./task-list";
 
 export const metadata: Metadata = { title: "Task · Hub personale" };
 
@@ -34,7 +32,6 @@ async function Tasks({
   const filters = parseTaskFilters(await searchParams);
   const [areas, tasks] = await Promise.all([listAreas(), listTasks(filters)]);
 
-  const areaById = new Map(areas.map((area) => [area.id, area]));
   const filtered = Object.values(filters).some((value) => value !== undefined);
   // Request time: requireAal2() has called connection().
   const day = today();
@@ -53,23 +50,12 @@ async function Tasks({
             : "Nessun task da completare."}
         </p>
       ) : (
-        <ul
-          aria-label="Elenco dei task"
-          className="overflow-hidden rounded-card border border-border bg-surface"
-        >
-          {tasks.map((task) => (
-            <TaskRow
-              key={task.id}
-              id={task.id}
-              title={task.title}
-              href={`${TASKS_PATH}/${task.id}`}
-              done={task.status === "done"}
-              {...taskDetails(task, day)}
-              area={task.area_id ? areaById.get(task.area_id) : null}
-              onCheck={setTaskDoneAction}
-            />
-          ))}
-        </ul>
+        <TaskList
+          label="Elenco dei task"
+          tasks={tasks}
+          areas={areas}
+          today={day}
+        />
       )}
     </>
   );

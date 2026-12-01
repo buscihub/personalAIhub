@@ -1,4 +1,5 @@
 import { ANY_STATUS, NONE } from "@/lib/core/filters";
+import type { RomeDate } from "@/lib/core/time";
 import { FOREIGN_KEY_VIOLATION, databaseFailure } from "@/lib/db/errors";
 import { createSupabaseServerClient } from "@/lib/db/supabase/server";
 import type { NewTask, TaskChanges } from "./schema";
@@ -13,7 +14,11 @@ const COLUMNS =
 
 // Due date first (the ones without it last), then priority: the enum is declared high, medium,
 // low, so ascending order is the right one. The last two make the order stable.
-export async function listTasks(filters: TaskFilters = {}): Promise<Task[]> {
+// dueBy: only the tasks with a due date, up to that day included. Not one of TaskFilters, which are
+// what the URL of the task page can ask.
+export async function listTasks(
+  filters: TaskFilters & { dueBy?: RomeDate } = {},
+): Promise<Task[]> {
   const supabase = await createSupabaseServerClient();
   let query = supabase.from("tasks").select(COLUMNS);
 
@@ -26,6 +31,8 @@ export async function listTasks(filters: TaskFilters = {}): Promise<Task[]> {
 
   if (filters.priority === NONE) query = query.is("priority", null);
   else if (filters.priority) query = query.eq("priority", filters.priority);
+
+  if (filters.dueBy) query = query.lte("due_date", filters.dueBy);
 
   const { data, error } = await query
     .order("due_date", { ascending: true, nullsFirst: false })

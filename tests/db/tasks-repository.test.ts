@@ -8,6 +8,7 @@ import {
   it,
   vi,
 } from "vitest";
+import { today } from "@/lib/core/time";
 import type { NewTask } from "@/lib/modules/organizzazione/tasks/schema";
 import {
   createTestUser,
@@ -280,6 +281,47 @@ describe("list", () => {
       "in corso",
       "fatto",
     ]);
+  });
+
+  it("up to a day: the late ones and the ones of that day, still to be done", async () => {
+    await create({ title: "ieri", due_date: "2026-11-30" });
+    await create({ title: "oggi", due_date: "2026-12-01" });
+    await create({
+      title: "oggi, alta",
+      due_date: "2026-12-01",
+      priority: "high",
+    });
+    await create({ title: "l'anno scorso", due_date: "2025-12-02" });
+    await create({ title: "domani", due_date: "2026-12-02" });
+    await create({ title: "senza scadenza", priority: "high" });
+    for (const due_date of ["2026-11-30", "2026-12-01"]) {
+      const { id } = await create({ title: "fatto", due_date });
+      await setTaskDone(id, true);
+    }
+    const working = newTask({ title: "in corso", due_date: "2026-11-29" });
+    const { id } = await create(working);
+    await updateTask(id, { ...working, status: "in_progress" });
+
+    const expected = [
+      "l'anno scorso",
+      "in corso",
+      "ieri",
+      "oggi, alta",
+      "oggi",
+    ];
+    expect(await titles({ dueBy: "2026-12-01" })).toEqual(expected);
+    expect(await titles({ dueBy: "2026-12-02" })).toEqual([
+      ...expected,
+      "domani",
+    ]);
+    expect(await titles({ dueBy: "2025-12-01" })).toEqual([]);
+  });
+
+  it("follows the day in Rome: at 23:00 UTC of 1 December it is already the 2nd", async () => {
+    await create({ title: "2 dicembre", due_date: "2026-12-02" });
+    const at = (iso: string) => titles({ dueBy: today(new Date(iso)) });
+    expect(await at("2026-12-01T22:59:59.999Z")).toEqual([]);
+    expect(await at("2026-12-01T23:00:00.000Z")).toEqual(["2 dicembre"]);
   });
 
   it("filters by area and priority, also by their absence", async () => {

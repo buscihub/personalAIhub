@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { HOME_PATH } from "@/lib/core/routes";
+import { listAreas } from "@/lib/core/areas";
+import { HOME_PATH, INBOX_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
 import { APP_TIME_ZONE, startOfRomeDay, today } from "@/lib/core/time";
+import { countPendingItems } from "@/lib/modules/organizzazione/inbox/repository";
+import { isLate } from "@/lib/modules/organizzazione/tasks/details";
+import { listTasks } from "@/lib/modules/organizzazione/tasks/repository";
+import { TaskList } from "./task/task-list";
 
 export const metadata: Metadata = { title: "Oggi · Hub personale" };
 
-// "Oggi" (phase 1.5 fills it). For now: the day in Rome and who is signed in.
+// Static shell with the title; clock, session and data in the hole (ADR-0008).
 export default function OggiPage() {
   return (
     <>
@@ -35,16 +41,90 @@ async function TodayPanel() {
   // here because today() needs it whatever the session check does.
   await connection();
   const user = await requireAal2(HOME_PATH);
-  const day = longDay.format(startOfRomeDay(today()));
+  // Asked once: a request across midnight must not mix two days.
+  const day = today();
+
+  // One read for both lists: a task cannot be in neither, or in both.
+  const [tasks, areas, inboxCount] = await Promise.all([
+    listTasks({ dueBy: day }),
+    listAreas(),
+    countPendingItems(),
+  ]);
+  const late = tasks.filter((task) => isLate(task, day));
+  const dueToday = tasks.filter((task) => !isLate(task, day));
+
   return (
-    <div className="flex flex-col gap-2">
-      <p>
-        È <time dateTime={today()}>{day}</time>.
+    <>
+      <p className="text-sm text-muted first-letter:uppercase">
+        <time dateTime={day}>{longDay.format(startOfRomeDay(day))}</time>
       </p>
-      <p className="text-muted">
-        In arrivo: scadenze, ritardi e Inbox di oggi.
-      </p>
+      <ul aria-label="Riepilogo" className="grid grid-cols-3 gap-2">
+        <li className={tileClass}>
+          <TileContent count={late.length} label="in ritardo" alert />
+        </li>
+        <li className={tileClass}>
+          <TileContent count={dueToday.length} label="oggi" />
+        </li>
+        <li>
+          <Link
+            href={INBOX_PATH}
+            className={`${tileClass} block h-full hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus`}
+          >
+            <TileContent count={inboxCount} label="in Inbox" />
+          </Link>
+        </li>
+      </ul>
+
+      {late.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-sm font-semibold text-danger">In ritardo</h2>
+          <TaskList
+            label="Task in ritardo"
+            tasks={late}
+            areas={areas}
+            today={day}
+          />
+        </section>
+      )}
+      <section className="flex flex-col gap-2">
+        <h2 className="text-sm font-semibold text-muted">Scadenze di oggi</h2>
+        {dueToday.length > 0 ? (
+          <TaskList
+            label="Task in scadenza oggi"
+            tasks={dueToday}
+            areas={areas}
+            today={day}
+            dueDate={false}
+          />
+        ) : (
+          <p className="text-muted">Nessuna scadenza oggi.</p>
+        )}
+      </section>
       <p className="text-sm text-muted">Accesso come {user.email}.</p>
-    </div>
+    </>
+  );
+}
+
+const tileClass = "rounded-card border border-border bg-surface p-3";
+
+// `alert`: red when there is something. The words say it too.
+function TileContent({
+  count,
+  label,
+  alert = false,
+}: {
+  count: number;
+  label: string;
+  alert?: boolean;
+}) {
+  return (
+    <>
+      <strong
+        className={`block text-3xl ${alert && count > 0 ? "text-danger" : ""}`}
+      >
+        {count}
+      </strong>{" "}
+      <span className="text-sm text-muted">{label}</span>
+    </>
   );
 }

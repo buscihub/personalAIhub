@@ -7,6 +7,13 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-01 — 1.5 Vista Oggi
+
+- `app/(organizzazione)/page.tsx`: la pagina Oggi mostra tre riquadri (in ritardo, in scadenza oggi, in Inbox) e gli elenchi "In ritardo" e delle scadenze di oggi; legge i task con scadenza fino a oggi e il conteggio dell'Inbox.
+- `lib/modules/organizzazione/tasks/`: `listTasks` accetta `dueBy` (scadenza fino a un giorno incluso); `details.ts` espone `isLate` e `taskDetails` può omettere il giorno. `lib/modules/organizzazione/inbox/repository.ts`: `countPendingItems`; `lib/db/errors.ts`: `databaseFailure` accetta anche un errore nullo.
+- `app/(organizzazione)/task/task-list.tsx`: elenco dei task condiviso, ora usato anche da `task/page.tsx`.
+- Test: `tests/app/today-page.test.ts`, `tests/e2e/today.spec.ts`; estesi `tests/db/inbox-repository.test.ts`, `tests/db/tasks-repository.test.ts`, `tests/modules/tasks-details.test.ts`, `tests/e2e/navigation.spec.ts`. Nessuna migrazione. Verificati: `npm run check` 721 test, `test:db` 243, build, E2E 56. Non verificati Safari/WebKit e iPhone reale.
+
 ## 2026-12-01 — 1.4 Migrazione `inbox_items`, smistamento e pagine Inbox
 
 - Migrazione `supabase/migrations/20261201143756_inbox_items.sql` con le due funzioni di smistamento, verso task e verso nota (ADR-0011, Proposta; solo in locale: `db push` a fine fase); tipi aggiornati in `lib/db/database.types.ts`, `lib/db/errors.ts` e `lib/core/routes.ts` estesi.

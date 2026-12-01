@@ -33,6 +33,21 @@ export async function listPendingItems(): Promise<InboxItem[]> {
   return data;
 }
 
+// How many are to be sorted. No rows are read, and none are asked with HEAD: the answer to a HEAD
+// has no body, so a failure would come without its code, or (404) not look like one.
+export async function countPendingItems(): Promise<number> {
+  const supabase = await createSupabaseServerClient();
+  const { count, error } = await supabase
+    .from("inbox_items")
+    .select("id", { count: "exact" })
+    .is("processed_at", null)
+    .limit(0);
+  // Without a number it is a failure too: 0 would say that the Inbox is empty.
+  if (error || count === null)
+    throw databaseFailure("inbox.countPending", error);
+  return count;
+}
+
 // Last discarded first.
 export async function listDiscardedItems(): Promise<InboxItem[]> {
   const supabase = await createSupabaseServerClient();

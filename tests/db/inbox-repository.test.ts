@@ -29,6 +29,7 @@ vi.mock("@/lib/db/supabase/server", () => ({
 
 const {
   captureItem,
+  countPendingItems,
   deleteDiscardedItem,
   discardItem,
   getPendingItem,
@@ -140,6 +141,21 @@ describe("capture", () => {
     await capture("primo");
     await capture("secondo");
     expect(await pending()).toEqual(["secondo", "primo"]);
+  });
+
+  it("counts what is to be sorted, not what was sorted or discarded", async () => {
+    expect(await countPendingItems()).toBe(0);
+    await sortItemToTask(await capture("task"), task());
+    await sortItemToNote(await capture("nota"), note());
+    const thrown = await capture("scartata");
+    await discardItem(thrown);
+    expect(await countPendingItems()).toBe(0);
+
+    await capture("primo");
+    await capture("secondo");
+    expect(await countPendingItems()).toBe(2);
+    await restoreItem(thrown);
+    expect(await countPendingItems()).toBe(3);
   });
 
   it("throws on what the schema should have stopped, without quoting the text", async () => {
@@ -439,6 +455,7 @@ describe("other sessions", () => {
 
       session = who === "another user" ? other : ownerAal1;
       expect(await listPendingItems()).toEqual([]);
+      expect(await countPendingItems()).toBe(0);
       expect(await listDiscardedItems()).toEqual([]);
       expect(await getPendingItem(waiting)).toBeNull();
       expect(await updateItemText(waiting, "Presa")).toBe(false);

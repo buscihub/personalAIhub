@@ -19,20 +19,31 @@ export function formatDueDate(day: RomeDate, today: RomeDate): string {
   return (sameYear ? shortDay : shortDayWithYear).format(startOfRomeDay(day));
 }
 
-// The second line of a task in a list, and whether it is late. `today` comes from the caller
-// (rule 6: today() of lib/core/time.ts). ISO days compare correctly as text.
+// Late from the day after the due date, until it is done. `today` comes from the caller (rule 6:
+// today() of lib/core/time.ts). ISO days compare correctly as text.
+export function isLate(
+  task: Pick<Task, "status" | "due_date">,
+  today: RomeDate,
+): boolean {
+  return (
+    task.status !== "done" && task.due_date !== null && task.due_date < today
+  );
+}
+
+// The second line of a task in a list, and whether it is late. `dueDate: false` leaves the day out,
+// where the list already says it.
 export function taskDetails(
   task: Pick<Task, "status" | "priority" | "due_date">,
   today: RomeDate,
+  { dueDate = true }: { dueDate?: boolean } = {},
 ): { details: string | null; late: boolean } {
   const parts: string[] = [];
-  if (task.due_date) parts.push(formatDueDate(task.due_date, today));
+  if (dueDate && task.due_date) parts.push(formatDueDate(task.due_date, today));
   if (task.priority)
     parts.push(`priorità ${PRIORITY_LABELS[task.priority].toLowerCase()}`);
   if (task.status === "in_progress") parts.push("in corso");
   return {
     details: parts.length > 0 ? parts.join(", ") : null,
-    late:
-      task.status !== "done" && task.due_date !== null && task.due_date < today,
+    late: isLate(task, today),
   };
 }

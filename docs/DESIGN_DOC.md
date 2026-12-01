@@ -381,7 +381,7 @@ verificato.
     salvata sul dispositivo; se l'invio fallisce il testo resta e si riprova a mano, senza coda né ritentativo
     automatico.
   - Gli appuntamenti restano in Inbox, o diventano task con scadenza, fino alla fase 3.
-- [ ] 1.5 Vista **Oggi**: in ritardo, scadenze di oggi, conteggio Inbox
+- [x] 1.5 Vista **Oggi**: in ritardo, scadenze di oggi, conteggio Inbox
 - [ ] 1.6 Pagina protetta "Collegamenti", raggiungibile dalla navigazione: link alle pagine Notion di Allenamento e Programmi alimentari (`NOTION_TRAINING_URL`, `NOTION_NUTRITION_URL`)
 - [ ] 1.7 Gestione aree: crea, modifica, riordina, archivia, ripristina; emoji suggerita dal nome (parole chiave, senza IA) e colore non usato da altre aree attive
 - [x] 1.8 Design, **subito dopo 1.1**: mockup in un file locale (dati inventati), scelta di una direzione, token in `app/globals.css`, tavolozza e colori delle 7 aree, componenti base, ADR

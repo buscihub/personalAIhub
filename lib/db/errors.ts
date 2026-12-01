@@ -10,7 +10,7 @@ export const UNIQUE_VIOLATION = "23505";
 // text ends up in the server logs.
 export function databaseFailure(
   operation: string,
-  error: PostgrestError,
+  error: PostgrestError | null,
 ): Error {
-  return new Error(`[db] ${operation} failed (${error.code || "no answer"})`);
+  return new Error(`[db] ${operation} failed (${error?.code || "no answer"})`);
 }
