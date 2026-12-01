@@ -104,6 +104,7 @@ raccontare a un colloquio.
 | Runtime | **Node 26 LTS**, fissato in `engines` e `.nvmrc` | D19; si ripiega su Node 24 solo se una dipendenza è incompatibile |
 | Database | **Supabase** (Postgres + RLS), unica fonte di verità; progetto nuovo, piano Free, regione Francoforte (eu-central-1) | [ADR-0001](adr/0001-supabase-fonte-unica.md); D17 |
 | Autenticazione | Supabase Auth, email personale + password + **secondo fattore TOTP obbligatorio**, un solo utente, registrazioni chiuse | [ADR-0002](adr/0002-login-email-password.md); Google/Apple in futuro (F.1) |
+| Validazione e Markdown | `zod` per i dati in ingresso; `react-markdown` + `remark-gfm` per le note, senza HTML grezzo | dalla fase 1 |
 | IA | Claude API (SDK Anthropic), tool use | modello in `ANTHROPIC_MODEL`; scelta e budget: D7 |
 | Test | Vitest (+ Playwright per i flussi principali) | Claude sostituito da un finto; database di test locale |
 | Deploy | Vercel collegato al repo GitHub `personalAIhub`, dominio `*.vercel.app` (+ cron di Vercel per briefing/promemoria) | D20 |
@@ -148,9 +149,13 @@ Parte 1 (bozza; ogni tabella nasce con la sua migrazione nella fase indicata). T
 | Colonna | Tipo | Note |
 |---|---|---|
 | name | text | Studio, Palestra/Sport, Progetti, Lavoro, Faccende, Vita personale, Tempo libero |
-| emoji, color | text | |
+| emoji, color | text | facoltativi; `color` è il nome di un colore della tavolozza (decisa in 1.8), non un esadecimale |
 | sort_order | int | |
 | archived | bool | un'area non si cancella, si archivia |
+
+`name` è unico per utente. Le 7 aree iniziali le crea la migrazione per gli utenti già presenti; per un utente creato
+dopo (es. in locale) si lancia lo stesso SQL, ripetibile, salvato nel repo. Le altre si creano dall'app (1.7): l'elenco
+si legge sempre dal database, mai da un elenco fisso nel codice.
 
 **inbox_items** — cattura grezza (fase 1)
 | Colonna | Tipo | Note |
@@ -158,25 +163,31 @@ Parte 1 (bozza; ogni tabella nasce con la sua migrazione nella fase indicata). T
 | text | text | quello che ho scritto |
 | source | text | web, pwa, scorciatoia, (telegram) |
 | processed_at | timestamptz | null = da smistare |
-| result_type / result_id | text / uuid | dove è finita (task, nota, evento) |
+| result_type / result_id | text / uuid | dove è finita: `task`, `note`, `event` con l'id, oppure `discarded` senza id |
+
+Combinazioni ammesse (vincolo nel database): da smistare = tre campi vuoti; smistata = data, tipo e id; scartata = data
+e `discarded`, senza id. `result_id` non è una chiave esterna: se l'elemento viene eliminato resta come storico.
+Lo smistamento (crea l'elemento e segna la voce) è un'unica transazione in una funzione `security invoker`. Una voce
+scartata si ripristina o si elimina; una smistata resta come storico. L'`id` può generarlo il browser, così ritentare
+una cattura non crea doppioni.
 
 **tasks** — ex To-Do List (fase 1)
 | Colonna | Tipo | Note |
 |---|---|---|
-| title, notes | text | |
-| status | enum | todo, in_progress, done (da Notion: Not started, …) |
-| priority | enum | alta, media, bassa |
-| due_date | date | scadenza senza ora |
-| area_id | fk areas | |
+| title, notes | text | titolo obbligatorio e non vuoto; notes facoltative |
+| status | enum | todo (predefinito), in_progress, done (da Notion: Not started, …) |
+| priority | enum, nullable | high, medium, low (a schermo: Alta, Media, Bassa); vuota = non ancora valutata |
+| due_date | date, nullable | scadenza senza ora |
+| area_id | fk areas, nullable | |
 | completed_at | timestamptz | |
 
 **notes** — ex Note & Risorse (fase 1)
 | Colonna | Tipo | Note |
 |---|---|---|
-| title, body | text | body in Markdown |
-| url | text | ex campo Link |
-| status | enum | idea, in_progress, archived |
-| area_id | fk areas | |
+| title, body | text | titolo obbligatorio e non vuoto; body facoltativo, in Markdown |
+| url | text, nullable | ex campo Link; solo `http` e `https` |
+| status | enum | idea (predefinito), in_progress, archived |
+| area_id | fk areas, nullable | |
 
 **events** — appuntamenti, ex task con "Da calendarizzare = Yes" (fase 3)
 | Colonna | Tipo | Note |
@@ -363,11 +374,18 @@ verificato.
 
 **Fase 1 · Nucleo SPACE**
 - [ ] 1.1 Migrazione: `areas` (con le 7 aree) e `tasks`, RLS (proprietà + `aal2` restrittiva) e test RLS
-- [ ] 1.2 Repository e pagine task: crea, modifica, completa, filtri per area/priorità/stato
+- [ ] 1.2 Test che impone `requireAal2()` a pagine, server action e route handler; repository e pagine task: crea, modifica, completa, elimina, filtri per area (anche "Senza area")/priorità/stato
 - [ ] 1.3 Migrazione + repository + pagina `notes` (Markdown, link)
-- [ ] 1.4 Migrazione `inbox_items`; pagina Inbox con smistamento manuale (→ task / nota)
+- [ ] 1.4 Migrazione `inbox_items` e funzione di smistamento (ADR prima del codice); pagina Inbox con campo di cattura, smistamento manuale (→ task / nota), Scarta e vista "Scartate" (ripristina, elimina)
+  - Eccezione temporanea alla regola 7 (fino al 2.3): la cattura è un campo nella pagina Inbox con una sola bozza
+    salvata sul dispositivo; se l'invio fallisce il testo resta e si riprova a mano, senza coda né ritentativo
+    automatico.
+  - Gli appuntamenti restano in Inbox, o diventano task con scadenza, fino alla fase 3.
 - [ ] 1.5 Vista **Oggi**: in ritardo, scadenze di oggi, conteggio Inbox
-- [ ] 1.6 Sezione "Collegamenti" nella navigazione: link alle pagine Notion di Allenamento e Programmi alimentari
+- [ ] 1.6 Pagina protetta "Collegamenti", raggiungibile dalla navigazione: link alle pagine Notion di Allenamento e Programmi alimentari (`NOTION_TRAINING_URL`, `NOTION_NUTRITION_URL`)
+- [ ] 1.7 Gestione aree: crea, modifica, riordina, archivia, ripristina; emoji suggerita dal nome (parole chiave, senza IA) e colore non usato da altre aree attive
+- [ ] 1.8 Design, **subito dopo 1.1**: mockup su Claude Design, scelta di una direzione, token in `app/globals.css`, tavolozza e colori delle 7 aree, componenti base, ADR
+- **Ordine:** 1.1 → 1.8 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7.
 - **Uscita:** una giornata intera gestita solo dall'app (cattura, smistamento manuale, completamento).
 
 **Fase 2 · Cattura e PWA**

@@ -7,6 +7,14 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-01 — Revisione della specifica per la fase 1
+
+- §3.3: `priority` in inglese (`high`, `medium`, `low`); area, priorità e scadenza facoltative; aree iniziali create
+  dalla migrazione; esito `discarded` e smistamento in un'unica transazione per `inbox_items`.
+- §5.1: nuovi task 1.7 (gestione aree) e 1.8 (design, dopo 1.1); precisati 1.2, 1.4 e 1.6; eccezione temporanea alla
+  regola 7 fino al 2.3.
+- §3.1: `zod`, `react-markdown` e `remark-gfm`, da installare nei task che li usano.
+
 ## 2026-11-30 — Chiusura fase 0 · Fondamenta
 
 - PR #2 unita in `main` (9172039); deploy Vercel in produzione riuscito (`personal-a-ihub.vercel.app`).
