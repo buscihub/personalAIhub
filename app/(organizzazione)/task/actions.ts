@@ -2,7 +2,10 @@
 
 import { refresh } from "next/cache";
 import { RedirectType, redirect } from "next/navigation";
+import type { FormState } from "@/components/forms/form-state";
+import { UNKNOWN_AREA_MESSAGE } from "@/components/forms/messages";
 import type { ConfirmResult } from "@/components/ui/confirm-dialog";
+import { fieldErrors, idSchema } from "@/lib/core/form-schema";
 import { TASKS_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
 import {
@@ -15,21 +18,15 @@ import {
   newTaskSchema,
   taskChangesSchema,
   taskCheckSchema,
-  taskFieldErrors,
-  taskIdSchema,
-  type TaskFieldErrors,
+  type TaskChanges,
 } from "@/lib/modules/organizzazione/tasks/schema";
-import { GONE_MESSAGE, UNKNOWN_AREA_MESSAGE } from "./messages";
+import { GONE_MESSAGE } from "./messages";
 
 // Each action is a public endpoint: session, then validation, then repository, then refresh().
 // refresh() renders the current page again and makes the pages already visited be read again;
 // there is no data cache to invalidate (ADR-0008).
 
-export type TaskFormState = {
-  error?: string | null;
-  fieldErrors?: TaskFieldErrors;
-  saved?: { id: string; title: string };
-};
+type TaskFormState = FormState<TaskChanges>;
 
 export async function createTaskAction(
   formData: FormData,
@@ -37,7 +34,7 @@ export async function createTaskAction(
   await requireAal2(TASKS_PATH);
 
   const input = newTaskSchema.safeParse(Object.fromEntries(formData));
-  if (!input.success) return { fieldErrors: taskFieldErrors(input.error) };
+  if (!input.success) return { fieldErrors: fieldErrors(input.error) };
 
   const result = await createTask(input.data);
   if (!result.ok) return { fieldErrors: { area_id: UNKNOWN_AREA_MESSAGE } };
@@ -50,10 +47,10 @@ export async function updateTaskAction(
 ): Promise<TaskFormState> {
   await requireAal2(TASKS_PATH);
 
-  const id = taskIdSchema.safeParse(formData.get("id"));
+  const id = idSchema.safeParse(formData.get("id"));
   if (!id.success) return { error: GONE_MESSAGE };
   const input = taskChangesSchema.safeParse(Object.fromEntries(formData));
-  if (!input.success) return { fieldErrors: taskFieldErrors(input.error) };
+  if (!input.success) return { fieldErrors: fieldErrors(input.error) };
 
   const result = await updateTask(id.data, input.data);
   if (!result.ok) {
@@ -80,7 +77,7 @@ export async function deleteTaskAction(
 ): Promise<ConfirmResult> {
   await requireAal2(TASKS_PATH);
 
-  const id = taskIdSchema.safeParse(formData.get("id"));
+  const id = idSchema.safeParse(formData.get("id"));
   if (!id.success || !(await deleteTask(id.data))) {
     return { error: GONE_MESSAGE };
   }

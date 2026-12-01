@@ -1,3 +1,4 @@
+import type { ANY_STATUS, NONE } from "@/lib/core/filters";
 import { Constants, type Tables } from "@/lib/db/database.types";
 
 // What a task is, for the server and for the browser (no zod, no database client here).
@@ -32,11 +33,7 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   low: "Bassa",
 };
 
-// Filters, as they are in the URL. "none" is the choice "without area" / "without priority"; an
-// absent filter lets everything through, except that completed tasks are hidden by default.
-export const NONE = "none";
-export const ANY_STATUS = "all";
-
+// Completed tasks are hidden by default.
 export type TaskFilters = {
   area?: string;
   priority?: TaskPriority | typeof NONE;

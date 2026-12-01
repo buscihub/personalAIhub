@@ -8,9 +8,9 @@ import { deleteUsersByEmail } from "./helpers/supabase";
 const SECTIONS = [
   { label: "Oggi", path: "/" },
   { label: "Inbox", path: "/inbox" },
-  // The first real page (task 1.2): its own content instead of the placeholder.
+  // The real pages (tasks 1.2 and 1.3): their own content instead of the placeholder.
   { label: "Task", path: "/task", content: "Nessun task da completare." },
-  { label: "Note", path: "/note" },
+  { label: "Note", path: "/note", content: "Nessuna nota da mostrare." },
   { label: "Calendario", path: "/calendario" },
   { label: "Revisioni", path: "/revisioni" },
 ];

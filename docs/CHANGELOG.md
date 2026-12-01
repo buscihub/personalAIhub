@@ -7,6 +7,15 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-01 — 1.3 Migrazione, repository e pagine `notes`
+
+- Migrazione `supabase/migrations/20261201141632_notes.sql` (solo in locale: `db push` a fine fase); tipi aggiornati in `lib/db/database.types.ts`.
+- `lib/modules/organizzazione/notes/` (repository, schema, valori); `lib/core/filters.ts` e `lib/core/form-schema.ts` condivisi con i task.
+- Pagine note in `app/(organizzazione)/note/` (elenco con filtri, dettaglio `[id]`, creazione, modifica, elimina) con `actions.ts` e `messages.ts`; Markdown reso da `components/ui/markdown.tsx`, link esterni in `external-link.tsx`.
+- Form condivisi in `components/forms/` (`create-form`, `edit-form`, `filter-panel`, `area-fields`, `form-state`); pagine task adattate.
+- Nuove dipendenze `react-markdown` e `remark-gfm`.
+- Test: `tests/rls/notes.test.ts`, `tests/db/notes-repository.test.ts`, `tests/modules/notes-schema.test.ts`, `tests/app/note-actions.test.ts`, `tests/components/markdown.test.ts`, `tests/e2e/notes.spec.ts`. Verificati: `npm run check` 606 test, `test:db` 133, build, E2E 30. Non verificati Safari/WebKit e iPhone reale.
+
 ## 2026-12-01 — 1.2 Moduli task: test `requireAal2()`, repository e pagine
 
 - Nuova dipendenza `zod`. `lib/modules/` (repository dei task), `lib/db/errors.ts`, `lib/core/areas.ts`.

@@ -71,6 +71,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      notes: {
+        Row: {
+          area_id: string | null;
+          body: string | null;
+          created_at: string;
+          id: string;
+          status: Database["public"]["Enums"]["note_status"];
+          title: string;
+          updated_at: string;
+          url: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          area_id?: string | null;
+          body?: string | null;
+          created_at?: string;
+          id?: string;
+          status?: Database["public"]["Enums"]["note_status"];
+          title: string;
+          updated_at?: string;
+          url?: string | null;
+          user_id?: string;
+        };
+        Update: {
+          area_id?: string | null;
+          body?: string | null;
+          created_at?: string;
+          id?: string;
+          status?: Database["public"]["Enums"]["note_status"];
+          title?: string;
+          updated_at?: string;
+          url?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "notes_area_id_user_id_fkey";
+            columns: ["area_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "areas";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
       tasks: {
         Row: {
           area_id: string | null;
@@ -130,6 +175,7 @@ export type Database = {
       [_ in never]: never;
     };
     Enums: {
+      note_status: "idea" | "in_progress" | "archived";
       task_priority: "high" | "medium" | "low";
       task_status: "todo" | "in_progress" | "done";
     };
@@ -262,6 +308,7 @@ export const Constants = {
   },
   public: {
     Enums: {
+      note_status: ["idea", "in_progress", "archived"],
       task_priority: ["high", "medium", "low"],
       task_status: ["todo", "in_progress", "done"],
     },

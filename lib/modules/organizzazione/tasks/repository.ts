@@ -1,7 +1,8 @@
+import { ANY_STATUS, NONE } from "@/lib/core/filters";
 import { FOREIGN_KEY_VIOLATION, databaseFailure } from "@/lib/db/errors";
 import { createSupabaseServerClient } from "@/lib/db/supabase/server";
 import type { NewTask, TaskChanges } from "./schema";
-import { ANY_STATUS, NONE, type Task, type TaskFilters } from "./values";
+import type { Task, TaskFilters } from "./values";
 
 // Repository of the tasks: the only code that touches the `tasks` table (rules 2 and 8). No filter
 // by user here: RLS gives each session its own rows and nothing without aal2 (§3.4). An expected

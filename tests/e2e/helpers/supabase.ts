@@ -41,6 +41,17 @@ export async function factorsOf(user: TestUser) {
   return data.factors.map(({ id, status }) => ({ id, status }));
 }
 
+// Rows of a test's own user, written directly (the pages under test are not the setup).
+export async function seedArea(user: TestUser, name: string, color: string) {
+  const { data, error } = await adminClient()
+    .from("areas")
+    .insert({ user_id: user.id, name, emoji: "📚", color })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return data.id;
+}
+
 async function mailpit(path: string, method = "GET") {
   const response = await fetch(`${status.MAILPIT_URL}${path}`, { method });
   if (!response.ok) throw new Error(`Mailpit ${path}: ${response.status}`);

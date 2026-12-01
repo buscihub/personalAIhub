@@ -2,7 +2,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { UNEXPECTED_ERROR_MESSAGE } from "@/components/forms/messages";
 import { adminClient } from "@/tests/helpers/users";
 import { currentPath, signInNewUser } from "./helpers/pages";
-import { deleteUsersByEmail, type TestUser } from "./helpers/supabase";
+import {
+  deleteUsersByEmail,
+  seedArea,
+  type TestUser,
+} from "./helpers/supabase";
 
 // Task 1.2: a task from birth to deletion in a real browser, the filters in the URL, and the
 // confirmation dialog (focus, Esc, error, success: what ui.test.ts cannot see).
@@ -17,17 +21,6 @@ async function signIn(page: Page, name: string): Promise<TestUser> {
   const email = `e2e-tasks-${name}@example.invalid`;
   emails.push(email);
   return signInNewUser(page, email);
-}
-
-// Rows of this test's own user, written directly (the pages under test are not the setup).
-async function seedArea(user: TestUser, name: string, color: string) {
-  const { data, error } = await adminClient()
-    .from("areas")
-    .insert({ user_id: user.id, name, emoji: "📚", color })
-    .select("id")
-    .single();
-  if (error) throw error;
-  return data.id;
 }
 
 async function seedTask(

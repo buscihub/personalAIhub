@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { fieldErrors, idSchema } from "@/lib/core/form-schema";
 import {
   newTaskSchema,
   parseTaskFilters,
   taskChangesSchema,
   taskCheckSchema,
-  taskFieldErrors,
-  taskIdSchema,
 } from "@/lib/modules/organizzazione/tasks/schema";
 
 // Task 1.2: what a form or a URL may say about a task.
@@ -25,7 +24,7 @@ const form = (fields: Record<string, unknown> = {}) => ({
 const errorsOf = (fields: Record<string, unknown>) => {
   const result = newTaskSchema.safeParse(form(fields));
   if (result.success) throw new Error("expected a refusal");
-  return taskFieldErrors(result.error);
+  return fieldErrors(result.error);
 };
 
 describe("newTaskSchema", () => {
@@ -129,9 +128,9 @@ describe("taskCheckSchema", () => {
   });
 });
 
-describe("taskIdSchema", () => {
+describe("idSchema", () => {
   it.each(["", "1", "../task", `${AREA}'`])("refuses %j", (id) => {
-    expect(taskIdSchema.safeParse(id).success).toBe(false);
+    expect(idSchema.safeParse(id).success).toBe(false);
   });
 });
 

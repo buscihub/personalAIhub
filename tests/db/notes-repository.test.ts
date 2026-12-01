@@ -1,0 +1,285 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import type { NewNote } from "@/lib/modules/organizzazione/notes/schema";
+import {
+  createTestUser,
+  deleteUsersByEmail,
+  enrollTotp,
+  signedInClient,
+  type DbClient,
+} from "@/tests/helpers/users";
+
+// Task 1.3: the repository of the notes against the local database. The client of the request
+// (cookies) is replaced by one signed in here: RLS and triggers are the real ones.
+
+let session: DbClient;
+vi.mock("@/lib/db/supabase/server", () => ({
+  createSupabaseServerClient: async () => session,
+}));
+
+const { archiveNote, createNote, deleteNote, getNote, listNotes, updateNote } =
+  await import("@/lib/modules/organizzazione/notes/repository");
+
+const OWNER = "repo-notes-owner@example.invalid";
+const OTHER = "repo-notes-other@example.invalid";
+const NO_ONE = "00000000-0000-4000-8000-000000000000";
+
+let owner: DbClient;
+let ownerAal1: DbClient;
+let other: DbClient;
+let studio: string;
+let lavoro: string;
+let otherArea: string;
+
+async function createArea(client: DbClient, name: string) {
+  const { data, error } = await client
+    .from("areas")
+    .insert({ name })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return data.id;
+}
+
+beforeAll(async () => {
+  const user = await createTestUser(OWNER);
+  owner = (await enrollTotp(user)).client;
+  ownerAal1 = await signedInClient(user);
+  other = (await enrollTotp(await createTestUser(OTHER))).client;
+  studio = await createArea(owner, "Studio");
+  lavoro = await createArea(owner, "Lavoro");
+  otherArea = await createArea(other, "Altrui");
+});
+
+afterAll(async () => {
+  await deleteUsersByEmail(OWNER);
+  await deleteUsersByEmail(OTHER);
+});
+
+beforeEach(() => {
+  session = owner;
+});
+
+afterEach(async () => {
+  for (const client of [owner, other]) {
+    const { error } = await client.from("notes").delete().neq("id", NO_ONE);
+    if (error) throw error;
+  }
+});
+
+const newNote = (fields: Partial<NewNote> = {}): NewNote => ({
+  title: "Libro",
+  body: null,
+  url: null,
+  area_id: null,
+  ...fields,
+});
+
+async function create(fields: Partial<NewNote> = {}) {
+  const result = await createNote(newNote(fields));
+  if (!result.ok) throw new Error(result.reason);
+  return result.note;
+}
+
+const titles = async (...filters: Parameters<typeof listNotes>) =>
+  (await listNotes(...filters)).map(({ title }) => title);
+
+describe("create and read", () => {
+  it("creates a note with only the title, as an idea", async () => {
+    const note = await create();
+    expect(note).toMatchObject({ ...newNote(), status: "idea" });
+    expect(await getNote(note.id)).toEqual(note);
+  });
+
+  it("creates a note with every field, the text as it was written", async () => {
+    const fields = newNote({
+      body: "# Titolo\n\n  <b>html</b> **grassetto**  \n",
+      url: "https://example.com/a?b=c#d",
+      area_id: studio,
+    });
+    expect(await create(fields)).toMatchObject(fields);
+  });
+
+  it("gives null for an id that does not exist", async () => {
+    expect(await getNote(NO_ONE)).toBeNull();
+  });
+
+  it.each([["of someone else"], ["that does not exist"]])(
+    "refuses an area %s",
+    async (which) => {
+      const area_id = which === "of someone else" ? otherArea : NO_ONE;
+      expect(await createNote(newNote({ area_id }))).toEqual({
+        ok: false,
+        reason: "unknown_area",
+      });
+      expect(await listNotes()).toEqual([]);
+    },
+  );
+
+  it.each([{ title: "  " }, { url: "javascript:alert(1)" }])(
+    "throws on what the schema should have stopped (%j), without quoting the row",
+    async (fields) => {
+      const failure = createNote(newNote({ body: "secret", ...fields }));
+      await expect(failure).rejects.toThrow(
+        /^\[db\] notes\.create failed \(23514\)$/,
+      );
+    },
+  );
+});
+
+describe("update", () => {
+  it("changes every field, updated_at included (the key of the form)", async () => {
+    const { id, updated_at } = await create({ area_id: studio });
+    const changes = {
+      ...newNote({ title: "Film", body: "Testo", url: "http://example.com" }),
+      status: "in_progress" as const,
+    };
+    const result = await updateNote(id, changes);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.note).toMatchObject({ id, ...changes });
+    expect(result.note.updated_at).not.toBe(updated_at);
+    expect(await getNote(id)).toEqual(result.note);
+  });
+
+  it("refuses an unknown area and changes nothing", async () => {
+    const note = await create({ area_id: studio });
+    expect(
+      await updateNote(note.id, {
+        ...newNote({ title: "Altro", area_id: otherArea }),
+        status: "archived",
+      }),
+    ).toEqual({ ok: false, reason: "unknown_area" });
+    expect(await getNote(note.id)).toEqual(note);
+  });
+
+  it("says that a note is gone", async () => {
+    expect(await updateNote(NO_ONE, { ...newNote(), status: "idea" })).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+  });
+});
+
+describe("archive", () => {
+  it("archives, and leaves alone what is already archived", async () => {
+    const { id } = await create();
+    await archiveNote(id);
+    const archived = await getNote(id);
+    expect(archived?.status).toBe("archived");
+    await archiveNote(id);
+    expect(await getNote(id)).toEqual(archived);
+  });
+
+  it("does nothing for a note that is gone", async () => {
+    await expect(archiveNote(NO_ONE)).resolves.toBeUndefined();
+  });
+
+  it("is undone by the status", async () => {
+    const { id } = await create();
+    await archiveNote(id);
+    await updateNote(id, { ...newNote(), status: "in_progress" });
+    expect(await titles()).toEqual(["Libro"]);
+  });
+});
+
+describe("delete", () => {
+  it("deletes one note, once", async () => {
+    const { id } = await create();
+    await create({ title: "Resta" });
+    expect(await deleteNote(id)).toBe(true);
+    expect(await deleteNote(id)).toBe(false);
+    expect(await titles()).toEqual(["Resta"]);
+  });
+});
+
+describe("list", () => {
+  it("has the last changed first, without the text of the notes", async () => {
+    const first = await create({ title: "prima", body: "testo" });
+    await create({ title: "seconda" });
+    expect(await titles()).toEqual(["seconda", "prima"]);
+
+    await updateNote(first.id, {
+      ...newNote({ title: "prima" }),
+      status: "idea",
+    });
+    const notes = await listNotes();
+    expect(notes.map(({ title }) => title)).toEqual(["prima", "seconda"]);
+    expect(notes[0]).not.toHaveProperty("body");
+  });
+
+  it("hides the archived notes unless asked for", async () => {
+    await create({ title: "idea" });
+    const working = await create({ title: "in corso" });
+    await updateNote(working.id, {
+      ...newNote({ title: "in corso" }),
+      status: "in_progress",
+    });
+    const archived = await create({ title: "archiviata" });
+    await archiveNote(archived.id);
+
+    expect(await titles()).toEqual(["in corso", "idea"]);
+    expect(await titles({ status: "idea" })).toEqual(["idea"]);
+    expect(await titles({ status: "in_progress" })).toEqual(["in corso"]);
+    expect(await titles({ status: "archived" })).toEqual(["archiviata"]);
+    expect(await titles({ status: "all" })).toEqual([
+      "archiviata",
+      "in corso",
+      "idea",
+    ]);
+  });
+
+  it("filters by area, also by its absence, together with the status", async () => {
+    await create({ title: "studio", area_id: studio });
+    const old = await create({ title: "studio, vecchia", area_id: studio });
+    await archiveNote(old.id);
+    await create({ title: "lavoro", area_id: lavoro });
+    await create({ title: "senza area" });
+
+    expect(await titles({ area: studio })).toEqual(["studio"]);
+    expect(await titles({ area: "none" })).toEqual(["senza area"]);
+    expect(await titles({ area: NO_ONE })).toEqual([]);
+    expect(await titles({ area: studio, status: "archived" })).toEqual([
+      "studio, vecchia",
+    ]);
+    expect(await titles({ area: lavoro, status: "archived" })).toEqual([]);
+  });
+});
+
+describe("other sessions", () => {
+  it("see and change nothing: another user", async () => {
+    const note = await create();
+    session = other;
+    expect(await listNotes({ status: "all" })).toEqual([]);
+    expect(await getNote(note.id)).toBeNull();
+    expect(
+      await updateNote(note.id, { ...newNote(), status: "archived" }),
+    ).toMatchObject({ reason: "not_found" });
+    await archiveNote(note.id);
+    expect(await deleteNote(note.id)).toBe(false);
+    session = owner;
+    expect(await getNote(note.id)).toEqual(note);
+  });
+
+  it("see and change nothing: the owner without the second factor (aal1)", async () => {
+    const note = await create();
+    session = ownerAal1;
+    expect(await listNotes({ status: "all" })).toEqual([]);
+    expect(await getNote(note.id)).toBeNull();
+    await expect(createNote(newNote())).rejects.toThrow("(42501)");
+    expect(
+      await updateNote(note.id, { ...newNote(), status: "archived" }),
+    ).toMatchObject({ reason: "not_found" });
+    await archiveNote(note.id);
+    expect(await deleteNote(note.id)).toBe(false);
+    session = owner;
+    expect(await getNote(note.id)).toEqual(note);
+  });
+});

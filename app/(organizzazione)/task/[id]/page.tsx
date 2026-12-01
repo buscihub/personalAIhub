@@ -5,10 +5,10 @@ import { Suspense } from "react";
 import { textActionClass } from "@/components/forms/styles";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { listAreas, selectableAreas } from "@/lib/core/areas";
+import { idSchema } from "@/lib/core/form-schema";
 import { TASKS_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
 import { getTask } from "@/lib/modules/organizzazione/tasks/repository";
-import { taskIdSchema } from "@/lib/modules/organizzazione/tasks/schema";
 import { deleteTaskAction } from "../actions";
 import { EditTaskForm } from "./edit-task-form";
 
@@ -32,7 +32,7 @@ export default function EditTaskPage({ params }: PageProps<"/task/[id]">) {
 async function EditTask({ params }: Pick<PageProps<"/task/[id]">, "params">) {
   const { id } = await params;
   // Only a well-formed id comes back in the URL after the second factor.
-  const taskId = taskIdSchema.safeParse(id);
+  const taskId = idSchema.safeParse(id);
   await requireAal2(
     taskId.success ? `${TASKS_PATH}/${taskId.data}` : TASKS_PATH,
   );

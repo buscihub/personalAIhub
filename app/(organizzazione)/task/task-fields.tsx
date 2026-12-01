@@ -1,20 +1,13 @@
+import { AreaField } from "@/components/forms/area-fields";
 import { Field } from "@/components/ui/field";
 import type { Area } from "@/lib/core/areas";
-import type { TaskFieldErrors } from "@/lib/modules/organizzazione/tasks/schema";
+import type { FieldErrors } from "@/lib/core/form-schema";
+import type { TaskChanges } from "@/lib/modules/organizzazione/tasks/schema";
 import {
   PRIORITY_LABELS,
   TASK_PRIORITIES,
   type Task,
 } from "@/lib/modules/organizzazione/tasks/values";
-
-export function AreaOptions({ areas }: { areas: Area[] }) {
-  return areas.map(({ id, name, emoji, archived }) => (
-    <option key={id} value={id}>
-      {emoji ? `${emoji} ${name}` : name}
-      {archived && " (archiviata)"}
-    </option>
-  ));
-}
 
 export function PriorityOptions() {
   return TASK_PRIORITIES.map((priority) => (
@@ -32,21 +25,16 @@ export function TaskDetailFields({
 }: {
   areas: Area[];
   defaults: Partial<Pick<Task, "area_id" | "priority" | "due_date" | "notes">>;
-  errors: TaskFieldErrors | undefined;
+  errors: FieldErrors<TaskChanges> | undefined;
 }) {
   return (
     <>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field
-          as="select"
-          label="Area"
-          name="area_id"
-          defaultValue={defaults.area_id ?? ""}
+        <AreaField
+          areas={areas}
+          areaId={defaults.area_id}
           error={errors?.area_id}
-        >
-          <option value="">Senza area</option>
-          <AreaOptions areas={areas} />
-        </Field>
+        />
         <Field
           as="select"
           label="Priorità"
