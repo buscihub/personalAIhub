@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { NAV_SECTIONS, isActiveSection } from "@/components/nav/sections";
+import {
+  MORE_PAGES,
+  NAV_SECTIONS,
+  isActiveSection,
+} from "@/components/nav/sections";
 
 describe("NAV_SECTIONS", () => {
   it("lists the six sections of the Organizzazione module, in order", () => {
@@ -11,6 +15,18 @@ describe("NAV_SECTIONS", () => {
       ["/calendario", "Calendario"],
       ["/revisioni", "Revisioni"],
     ]);
+  });
+});
+
+describe("MORE_PAGES", () => {
+  it("lists the pages of the menu, none of them in the bar", () => {
+    expect(MORE_PAGES).toEqual([
+      { href: "/collegamenti", label: "Collegamenti" },
+    ]);
+    for (const { href } of MORE_PAGES)
+      expect(NAV_SECTIONS.filter((s) => isActiveSection(s.href, href))).toEqual(
+        [],
+      );
   });
 });
 

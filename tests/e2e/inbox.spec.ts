@@ -4,6 +4,7 @@ import { totpCode } from "@/tests/helpers/totp";
 import { adminClient } from "@/tests/helpers/users";
 import {
   currentPath,
+  logOut,
   loginWithPassword,
   signInNewUser,
   submitCode,
@@ -525,7 +526,7 @@ test.describe("the draft", () => {
     await expect(field(other)).toHaveValue("Segreto");
 
     await context.setOffline(true);
-    await page.getByRole("button", { name: "Esci" }).click();
+    await logOut(page);
     await expect(page.getByText("Uscita non riuscita.")).toBeVisible();
     await expect(field(page)).toHaveValue("Segreto");
     expect(await draftOf(page)).toMatchObject({ text: "Segreto" });
@@ -534,7 +535,7 @@ test.describe("the draft", () => {
     // From another page: the Inbox is mounted, hidden.
     await section(page, "Task").click();
     await expect(heading(page, "Task")).toBeVisible();
-    await page.getByRole("button", { name: "Esci" }).click();
+    await logOut(page);
     await expect(page).toHaveURL(/\/login$/);
     expect(await draftOf(page)).toBeNull();
     await expect(field(other)).toHaveValue("");
@@ -574,7 +575,7 @@ test.describe("without a storage", () => {
     await context.setOffline(true);
     await saveAndFail(page);
     await expect(field(page)).toHaveValue("Scritto in treno");
-    await page.getByRole("button", { name: "Esci" }).click();
+    await logOut(page);
     await expect(page.getByText("Uscita non riuscita.")).toBeVisible();
     await expect(field(page)).toHaveValue("Scritto in treno");
     await context.setOffline(false);
@@ -602,7 +603,7 @@ test.describe("without a storage", () => {
     await expect(page).toHaveURL(/\/$/);
     await section(page, "Inbox").click();
     await field(page).fill("Segreto");
-    await page.getByRole("button", { name: "Esci" }).click();
+    await logOut(page);
     await expect(page).toHaveURL(/\/login$/);
 
     await page.getByLabel("Email").fill(user.email);

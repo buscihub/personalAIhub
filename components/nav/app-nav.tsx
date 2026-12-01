@@ -1,11 +1,11 @@
 import { Suspense } from "react";
-import { LogoutButton } from "./logout-button";
+import { MoreMenu } from "./more-menu";
 import { NavLinks, SectionList } from "./nav-links";
 
 // Navigation of the Organizzazione module, mobile-first (ADR-0007, ADR-0012):
-// - phone: two glass layers above the content. App name and "Esci" in a bar that stays at the
+// - phone: two glass layers above the content. App name and "Altro" in a bar that stays at the
 //   top, the sections in a floating bar at the bottom, where the thumb reaches them;
-// - from md (tablet) up: one solid sidebar, with name and "Esci" on top and the sections below.
+// - from md (tablet) up: one solid sidebar, with name and "Altro" on top and the sections below.
 // It is part of the static shell (ADR-0008): nothing personal here, the same for everyone.
 //
 // The glass is on the inner boxes, never on <aside>: backdrop-filter makes an element the
@@ -16,7 +16,7 @@ export function AppNav() {
       <div className="pt-safe-top max-md:border-b max-md:glass">
         <div className="flex items-center justify-between py-1 pr-2 pl-4 md:py-4">
           <span className="font-semibold">Hub personale</span>
-          <LogoutButton />
+          <MoreMenu />
         </div>
       </div>
       {/* Transparent, from edge to edge: only the bar inside is glass and takes the taps. */}

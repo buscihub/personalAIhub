@@ -7,6 +7,13 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-01 — 1.6 Pagina Collegamenti e menu "Altro"
+
+- `app/(organizzazione)/collegamenti/`: pagina protetta con i link alle pagine Notion di Allenamento e Programmi alimentari; legge `NOTION_TRAINING_URL` e `NOTION_NUTRITION_URL` (private, solo server; senza valore la pagina mostra "Non configurato"). Validazione degli indirizzi in `lib/core/notion-links.ts`.
+- `components/nav/more-menu.tsx`: menu "Altro" con Collegamenti ed Esci (Aree arriva con 1.7); `app-nav.tsx`, `sections.ts`, `logout-button.tsx` e `lib/core/routes.ts` adattati; variabili aggiunte a `.env.example` e README.
+- Corretto l'E2E instabile `tests/e2e/today.spec.ts` (nato in 1.5): il passo poteva premere il pulsante di Oggi invece di quello dell'elenco dei task.
+- Test: `tests/core/notion-links.test.ts`, `tests/app/links-page.test.ts`, `tests/e2e/more-menu.spec.ts`; estesi `tests/core/nav-sections.test.ts`, `tests/app/design-tokens.test.ts` e gli E2E di auth, inbox, navigazione. Nessuna migrazione. Verificati: `npm run check` 755 test, build, E2E 64. Provato solo con indirizzi finti; non verificati l'apertura delle pagine Notion vere, Safari/WebKit e iPhone reale. `test:db` non rilanciato (nessuna migrazione né repository toccati).
+
 ## 2026-12-01 — 1.5 Vista Oggi
 
 - `app/(organizzazione)/page.tsx`: la pagina Oggi mostra tre riquadri (in ritardo, in scadenza oggi, in Inbox) e gli elenchi "In ritardo" e delle scadenze di oggi; legge i task con scadenza fino a oggi e il conteggio dell'Inbox.

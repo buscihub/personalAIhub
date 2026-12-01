@@ -22,6 +22,15 @@ export function currentPath(page: Page): string {
   return `${url.pathname}${url.search}`;
 }
 
+export const moreButton = (page: Page) =>
+  page.getByRole("button", { name: "Altro", exact: true });
+
+// From the menu "Altro". The caller checks how it ended.
+export async function logOut(page: Page) {
+  await moreButton(page).click();
+  await page.getByRole("button", { name: "Esci" }).click();
+}
+
 // A new user, signed in with the second factor, on the home page. Whoever calls this deletes the
 // user at the end.
 export async function signInNewUser(

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { signInNewUser } from "./helpers/pages";
+import { logOut, moreButton, signInNewUser } from "./helpers/pages";
 import { deleteUsersByEmail } from "./helpers/supabase";
 
 // Task 0.6: after login + code, the navigation is visible and every section opens its page,
@@ -68,10 +68,12 @@ test.describe("phone", () => {
     for (const link of await nav(page).getByRole("link").all()) {
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+    await expect(nav(page).getByRole("link")).toHaveCount(6);
+    expect((await moreButton(page).boundingBox())!.y).toBeLessThan(44);
 
     await visitEverySection(page);
 
-    await page.getByRole("button", { name: "Esci" }).click();
+    await logOut(page);
     await expect(page).toHaveURL(/\/login$/);
   });
 
@@ -143,7 +145,7 @@ test.describe("desktop", () => {
       page.getByRole("link", { name: "Vai al contenuto" }),
     ).toBeFocused();
 
-    await page.getByRole("button", { name: "Esci" }).click();
+    await logOut(page);
     await expect(page).toHaveURL(/\/login$/);
   });
 });

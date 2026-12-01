@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { currentPath, loginWithPassword, submitCode } from "./helpers/pages";
+import {
+  currentPath,
+  logOut,
+  loginWithPassword,
+  submitCode,
+} from "./helpers/pages";
 import {
   clearInbox,
   createTestUser,
@@ -64,7 +69,7 @@ test("first login: TOTP enrollment, then access; later logins ask for the code",
   expect(factors[0].id).not.toBe(leftover);
 
   // Logout → login: the password alone is not enough any more.
-  await page.getByRole("button", { name: "Esci" }).click();
+  await logOut(page);
   await expect(page).toHaveURL(/\/login$/);
   await loginWithPassword(page, user);
   await expect(page).toHaveURL(/\/mfa\/verify$/);

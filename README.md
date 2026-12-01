@@ -25,7 +25,9 @@ Si entra solo con l'account esistente: non c'è registrazione.
 4. Copia `.env.example` in `.env.local` e compila `NEXT_PUBLIC_SUPABASE_URL` (API_URL),
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (PUBLISHABLE_KEY) e `SUPABASE_SECRET_KEY` (SECRET_KEY) con i valori
    dello stack **locale**. `.env.local` non va mai su Git; i valori del progetto cloud stanno solo nelle
-   variabili d'ambiente di Vercel.
+   variabili d'ambiente di Vercel. Facoltative: `NOTION_TRAINING_URL` e `NOTION_NUTRITION_URL`, gli indirizzi
+   `https` delle pagine Notion aperte da "Collegamenti" (menu "Altro"); senza, la pagina dice "Non configurato".
+   Sono private: le legge solo il server, quindi niente prefisso `NEXT_PUBLIC_`.
 5. `npm run dev` e apri http://localhost:3000.
 6. L'unico utente si crea dalla dashboard di Supabase (Studio locale, indirizzo in `supabase status`): nell'app
    non c'è registrazione. Al primo accesso l'app chiede di registrare il secondo fattore in Google
@@ -60,7 +62,7 @@ migrazioni e cancella tutti i dati locali: dopo, ricrea l'utente e rilancia il c
 | `npm run build` | build di produzione |
 | `npm run check` | lint, typecheck, formattazione e test: deve essere verde a ogni modifica |
 | `npm run test:db` | test sul database locale (richiede `supabase start`; non fa parte di `check`) |
-| `npm run test:e2e` | test Playwright di login, secondo fattore, navigazione, task, note, Inbox e Oggi contro lo stack locale (richiede `supabase start` e, una volta, `npx playwright install chromium`; non fa parte di `check`) |
+| `npm run test:e2e` | test Playwright di login, secondo fattore, navigazione, task, note, Inbox, Oggi, menu "Altro" e Collegamenti contro lo stack locale (richiede `supabase start` e, una volta, `npx playwright install chromium`; non fa parte di `check`) |
 | `npm run db:types` | rigenera `lib/db/database.types.ts` dallo stack locale |
 | `npm run format` | formatta il codice con Prettier |
 

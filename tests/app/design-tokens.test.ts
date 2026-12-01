@@ -153,9 +153,13 @@ describe.each(themeNames)("contrast, %s theme", (themeName) => {
       expect(saturation).toBeGreaterThan(0);
     });
 
-    it.each(["foreground", "muted", "accent"])("%s on a bar", (name) => {
-      expect(worst(color(name), bars)).toBeGreaterThanOrEqual(TEXT);
-    });
+    // The panel of the menu "Altro" is like a bar: nothing between it and the page.
+    it.each(["foreground", "muted", "accent", "danger"])(
+      "%s on a bar",
+      (name) => {
+        expect(worst(color(name), bars)).toBeGreaterThanOrEqual(TEXT);
+      },
+    );
 
     it.each(["foreground", "muted", "accent", "danger"])(
       "%s on a dialog",

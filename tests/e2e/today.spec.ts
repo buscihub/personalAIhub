@@ -199,7 +199,16 @@ for (const { name, use } of [
 
       // Completed in the list of the tasks.
       await section(page, "Task").click();
-      await page.getByRole("button", { name: "Completa: Tessera" }).click();
+      // Oggi has the same button, until the other page takes its place.
+      await expect(page).toHaveURL(/\/task$/);
+      await expect(
+        page.getByRole("heading", { level: 1, name: "Task" }),
+      ).toBeVisible();
+      const complete = page
+        .getByRole("list", { name: "Elenco dei task" })
+        .getByRole("button", { name: "Completa: Tessera" });
+      await complete.click();
+      await expect(complete).toHaveCount(0);
       await expect(
         page.getByRole("button", { name: "Completa: Tessera" }),
       ).toHaveCount(0);
