@@ -1,8 +1,8 @@
 # ADR-0011: Smistamento dell'Inbox in un'unica transazione
 
 - **Data:** 2026-12-01
-- **Stato:** Proposta (revisione dell'autore a fine fase 1, prima del `db push`)
-- **Task collegato:** 1.4
+- **Stato:** Accettata
+- **Task collegato:** 1.4, 1.9
 
 ## Contesto
 
@@ -16,8 +16,16 @@ Lo smistamento è una **funzione Postgres per destinazione** (verso task, verso 
 `search_path` fissato ed `execute` concesso solo ad `authenticated`. In un'unica transazione: blocca la voce
 (`for update`), dà errore se non è da smistare, inserisce l'elemento, scrive data, tipo e id sulla voce.
 
-Un vincolo nel database ammette solo tre stati della voce: da smistare, smistata, scartata. Non ci sono annullamento
-né conversione tra task e nota. `result_id` non è una chiave esterna: se l'elemento viene eliminato resta come storico.
+Un vincolo nel database ammette solo tre stati della voce: da smistare, smistata, scartata. Un trigger vieta di
+modificare una voce smistata, salvo riportarla a "da smistare" quando il suo task o la sua nota non esiste più. La policy
+di delete riguarda solo le scartate.
+
+**Annullamento ("Riporta in Inbox", 1.9):** una funzione per task e una per nota, `security invoker`. In un'unica
+transazione: blocca l'elemento e la voce, rifiuta task completati e note archiviate, elimina l'elemento, riporta la voce a
+"da smistare". Le modifiche fatte all'elemento si perdono, quindi l'app chiede conferma. Non c'è una conversione diretta
+tra task e nota: si riporta in Inbox e si smista di nuovo.
+
+`result_id` non è una chiave esterna: se l'elemento viene eliminato a mano resta come storico.
 
 ## Alternative considerate
 
@@ -26,6 +34,8 @@ né conversione tra task e nota. `result_id` non è una chiave esterna: se l'ele
 - **Una sola funzione con parametri `jsonb`** — meno codice SQL, ma senza tipi: gli errori arrivano in esecuzione e i
   tipi generati non aiutano.
 - **`security definer`** — salterebbe la RLS: servirebbe ripetere a mano proprietà e `aal2` (§3.4 lo sconsiglia).
+- **Nessun annullamento** (prima versione di questa ADR) — sbagliare smistamento è comune e non c'era rimedio.
+- **Permessi per colonna sullo stato** — le funzioni `invoker` non potrebbero più scriverlo.
 - **Trigger sull'inserimento di task e note** — nasconde lo smistamento dentro tabelle che non lo conoscono.
 
 ## Conseguenze
@@ -34,9 +44,13 @@ né conversione tra task e nota. `result_id` non è una chiave esterna: se l'ele
 - Due chiamate concorrenti creano un solo elemento: la seconda aspetta il lock e trova la voce già smistata.
 - Le funzioni danno un solo errore (`PT409`, che diventa un 409) per voce già trattata, inesistente, altrui o vista da
   `aal1`: il chiamante non le distingue.
-- Il vincolo controlla gli stati ammessi, non i passaggi tra uno stato e l'altro: «niente annullamento» e «una smistata
-  non si elimina» li garantisce il repository, non il database (la policy di delete è quella di §3.4). **Da decidere
-  dall'autore nella revisione:** accettarlo o portarlo nel database prima del `db push`.
+- Il vincolo vede solo la riga nuova; i passaggi di stato li controlla il trigger, che confronta la vecchia con la nuova.
+  Resta possibile via API segnare come smistata una voce con un `result_id` inventato: limite accettato.
+- Una delete vietata dalla policy non dà errore: cancella zero righe. `service_role` e l'editor SQL saltano la RLS, ma
+  non il trigger.
+- Da un task o una nota già eliminati non si torna in Inbox dall'app (manca una vista "Smistate").
 - Il vincolo ammette già `event` (§3.3), usato dalla fase 3.
-- Una nuova destinazione (eventi, fase 3) richiede una nuova funzione e quindi una migrazione.
-- L'assistente (fase 5) userà le stesse funzioni dal repository, dopo la conferma.
+- Una nuova destinazione (eventi, fase 3) richiede una nuova coppia di funzioni e l'aggiornamento del trigger, quindi una
+  migrazione. Fino ad allora una voce smistata in `event` non si può riportare in Inbox.
+- L'assistente (fase 5) userà le funzioni di smistamento dal repository, dopo la conferma; non "Riporta in Inbox", che
+  elimina (§3.5).

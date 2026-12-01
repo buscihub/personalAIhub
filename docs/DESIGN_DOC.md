@@ -168,8 +168,17 @@ si legge sempre dal database, mai da un elenco fisso nel codice.
 Combinazioni ammesse (vincolo nel database): da smistare = tre campi vuoti; smistata = data, tipo e id; scartata = data
 e `discarded`, senza id. `result_id` non è una chiave esterna: se l'elemento viene eliminato resta come storico.
 Lo smistamento (crea l'elemento e segna la voce) è un'unica transazione in una funzione `security invoker`. Una voce
-scartata si ripristina o si elimina; una smistata resta come storico. L'`id` può generarlo il browser, così ritentare
-una cattura non crea doppioni.
+scartata si ripristina o si elimina. Una smistata resta come storico: non si elimina e un trigger ne vieta la modifica,
+con una sola eccezione, il ritorno a "da smistare" quando il task o la nota non esiste più. "Riporta in Inbox" (1.9) usa
+questa eccezione: in un'unica transazione elimina il task o la nota e riporta la voce in Inbox con il testo originale;
+non vale per i task completati e le note archiviate.
+
+L'`id` può generarlo il browser. Un ritentativo della cattura non sovrascrive mai una voce esistente: stesso testo = già
+salvata; testo diverso = voce nuova, con un id derivato da id e testo della bozza, così ripetere lo stesso invio non
+crea doppioni.
+
+Limite noto: il divieto di assegnare un'area archiviata vale nei repository, non nel database; si riapre prima
+dell'import da Notion (fase 4, D13).
 
 **tasks** — ex To-Do List (fase 1)
 | Colonna | Tipo | Note |
@@ -235,7 +244,7 @@ l'interfaccia.
 |---|---|
 | `anon` | nessuna riga di nessuna tabella; solo la pagina di login |
 | `authenticated` con sessione `aal1` (solo password) | nessuna riga di nessuna tabella: può solo completare la verifica del secondo fattore |
-| `authenticated` con sessione `aal2` (password + TOTP) | solo le proprie righe: `user_id = (select auth.uid())` in `using` e `with check`, per select, insert, update e delete (niente delete su `areas`) |
+| `authenticated` con sessione `aal2` (password + TOTP) | solo le proprie righe: `user_id = (select auth.uid())` in `using` e `with check`, per select, insert, update e delete (niente delete su `areas`; su `inbox_items` solo delle scartate) |
 | `service_role` | bypassa la RLS: solo negli script (import Notion) e nei cron, lato server; mai nel browser né in `NEXT_PUBLIC_*` |
 
 **Come si applica `aal2`.** Su ogni tabella, oltre alle policy di proprietà (permissive), c'è una policy
@@ -251,7 +260,7 @@ tabelle, le policy `aal2` arrivano con la prima migrazione della fase 1.
 - **RLS attiva su ogni tabella** (regola 3), anche sulle tabelle segnaposto quando nascono.
 - **Nessuna tabella di membri** e nessuna funzione di appartenenza: il proprietario è `user_id`.
 - **Cancellazioni:** `areas` non ha policy di delete (si archivia). Per le altre tabelle la delete è permessa
-  solo al proprietario; l'assistente non ha strumenti di cancellazione (§3.5).
+  solo al proprietario, e su `inbox_items` solo per le voci scartate; l'assistente non ha strumenti di cancellazione (§3.5).
 - **`user_id` non cambia:** l'update non può spostare una riga a un altro utente (`with check`).
 - **Funzioni `security definer`:** da evitare; se servono, `search_path` fissato e `grant execute` ristretto.
 - **Test:** ogni tabella ha un test in `tests/rls/` che prova che (1) un secondo utente non vede né modifica le
@@ -385,7 +394,8 @@ verificato.
 - [x] 1.6 Pagina protetta "Collegamenti", raggiungibile dalla navigazione: link alle pagine Notion di Allenamento e Programmi alimentari (`NOTION_TRAINING_URL`, `NOTION_NUTRITION_URL`)
 - [x] 1.7 Gestione aree: crea, modifica, riordina, archivia, ripristina; emoji suggerita dal nome (parole chiave, senza IA) e colore non usato da altre aree attive
 - [x] 1.8 Design, **subito dopo 1.1**: mockup in un file locale (dati inventati), scelta di una direzione, token in `app/globals.css`, tavolozza e colori delle 7 aree, componenti base, ADR
-- **Ordine:** 1.1 → 1.8 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7.
+- [ ] 1.9 "Riporta in Inbox" dal task o dalla nota nati da una voce (non completati né archiviati), con conferma: trigger sulle voci smistate e funzioni transazionali
+- **Ordine:** 1.1 → 1.8 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.9.
 - **Uscita:** una giornata intera gestita solo dall'app (cattura, smistamento manuale, completamento).
 
 **Fase 2 · Cattura e PWA**
@@ -462,7 +472,7 @@ routine, collegamento con i giorni di allenamento, strumenti per l'assistente.
 | [0008](adr/0008-cache-components.md) | Cache Components e Partial Prefetching attivi da subito | Guscio statico senza dati personali, sessione letta solo dentro `<Suspense>` o in route handler/server action, nessun `"use cache"` su dati per utente |
 | [0009](adr/0009-recupero-con-secondo-fattore.md) | Recupero della password con il secondo fattore | Il link di recupero apre una sessione `aal1`: prima della nuova password serve il codice TOTP (`/auth/confirm` → `/mfa/verify` → `/reset-password/new`); senza telefono niente reset dall'app |
 | [0010](adr/0010-reset-con-link-standard-pkce.md) | Reset della password con link standard e PKCE | Link standard di Supabase (modelli email non modificabili sul piano Free), `redirectTo` verso `/auth/confirm` sulla stessa origine da un elenco consentito, scambio del codice nello stesso browser; niente SMTP esterno |
-| [0011](adr/0011-smistamento-transazionale.md) | Smistamento dell'Inbox in un'unica transazione | Una funzione Postgres `security invoker` per destinazione: lock della voce, inserimento e segno nella stessa transazione; proposta, revisione a fine fase 1 |
+| [0011](adr/0011-smistamento-transazionale.md) | Smistamento dell'Inbox in un'unica transazione, con annullamento | Funzioni Postgres `security invoker`: smistare crea l'elemento e segna la voce, "Riporta in Inbox" lo elimina e riapre la voce; un trigger protegge le smistate |
 | [0012](adr/0012-direzione-visiva.md) | Direzione visiva "Vetro notturno" | Un solo accento ciano su blu profondo, vetro solo sopra il contenuto con ripiego opaco, tavolozza di 12 colori per le aree, menu "Altro" in alto, niente shadcn/ui in fase 1 |
 
 ## 7. Domande aperte
