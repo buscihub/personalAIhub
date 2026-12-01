@@ -69,8 +69,8 @@ export function saveDraft(text: string): Draft | null {
   return draft;
 }
 
-// The server has this draft. What was written meanwhile is another item: with the old id it would
-// replace the text just saved.
+// The server has this draft. What was written meanwhile is another item, so it gets an id of its
+// own: the old one is taken, and the server would have to find it another (see captureItem).
 export function settleDraft({ id, text }: Draft): void {
   const current = readDraft();
   if (current?.id !== id) return;

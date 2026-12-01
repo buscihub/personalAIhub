@@ -35,7 +35,13 @@ export function EditForm<Values, Extra extends object = object>({
 
   return (
     <>
-      <form {...formProps} aria-label={label} className="flex flex-col gap-4">
+      {/* autoComplete: see Textarea in Field. Safari looks at the form, not at the single field. */}
+      <form
+        {...formProps}
+        aria-label={label}
+        autoComplete="off"
+        className="flex flex-col gap-4"
+      >
         <input type="hidden" name="id" value={item.id} />
         {/* The key: when the item changes (here, or from a list while this page was hidden) the
           fields start again from what is saved. Without it an old "Da fare" left in this form

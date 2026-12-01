@@ -359,7 +359,7 @@ test.describe("the draft", () => {
     expect(await textsOf(user)).toEqual(["Latte"]);
   });
 
-  test("the answer gets lost: sending again another text corrects the item", async ({
+  test("the answer gets lost: another text is another item, the first one untouched", async ({
     page,
   }) => {
     const user = await signIn(page, "lost-changed");
@@ -367,11 +367,35 @@ test.describe("the draft", () => {
     await field(page).fill("Latte");
     const restore = await loseAnswers(page);
     await saveAndFail(page);
+    // The answer to the second one gets lost too.
+    await field(page).fill("Pane e burro");
+    await saveAndFail(page);
+    await saveAndFail(page);
     await restore();
-    await field(page).fill("Latte e pane");
     await saveButton(page).click();
-    await expect(row(page, "Latte e pane")).toHaveCount(1);
-    expect(await textsOf(user)).toEqual(["Latte e pane"]);
+    await expect(row(page, "Pane e burro")).toHaveCount(1);
+    await expect(row(page, "Latte")).toHaveCount(1);
+    await expect(field(page)).toHaveValue("");
+    expect(await textsOf(user)).toEqual(["Latte", "Pane e burro"]);
+  });
+
+  test("the answer gets lost, the item is corrected in the list: the correction stays", async ({
+    page,
+  }) => {
+    const user = await signIn(page, "lost-corrected");
+    await page.goto("/inbox");
+    await field(page).fill("Late");
+    const restore = await loseAnswers(page);
+    await saveAndFail(page);
+    await restore();
+    await adminClient()
+      .from("inbox_items")
+      .update({ text: "Latte" })
+      .eq("user_id", user.id);
+    await saveButton(page).click();
+    await expect(row(page, "Latte")).toHaveCount(1);
+    await expect(field(page)).toHaveValue("");
+    expect(await textsOf(user)).toEqual(["Latte", "Late"]);
   });
 
   test("the answer gets lost and the item is discarded: another text is a new item", async ({

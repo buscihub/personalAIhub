@@ -47,7 +47,8 @@ export function CaptureForm({ pendingItems }: { pendingItems: InboxItem[] }) {
   }, []);
 
   // The answer to a save got lost, but the list has the item with this very text: saved. Otherwise
-  // the text would be in both places, and sending it again could undo a correction made in the list.
+  // the text would be in both places, and sending it again after correcting the item in the list
+  // would add the old text as a second item.
   useEffect(() => {
     const draft = readDraft();
     if (!draft) return;

@@ -12,6 +12,7 @@ import {
 import type { NewNote } from "@/lib/modules/organizzazione/notes/schema";
 import type { NewTask } from "@/lib/modules/organizzazione/tasks/schema";
 import {
+  adminClient,
   createTestUser,
   deleteUsersByEmail,
   enrollTotp,
@@ -45,6 +46,8 @@ const OWNER = "repo-inbox-owner@example.invalid";
 const OTHER = "repo-inbox-other@example.invalid";
 const NO_ONE = "00000000-0000-4000-8000-000000000000";
 
+let ownerId: string;
+let otherId: string;
 let owner: DbClient;
 let ownerAal1: DbClient;
 let other: DbClient;
@@ -66,7 +69,9 @@ beforeAll(async () => {
   const user = await createTestUser(OWNER);
   owner = (await enrollTotp(user)).client;
   ownerAal1 = await signedInClient(user);
-  other = (await enrollTotp(await createTestUser(OTHER))).client;
+  const otherUser = await createTestUser(OTHER);
+  other = (await enrollTotp(otherUser)).client;
+  [ownerId, otherId] = [user.id, otherUser.id];
   studio = await createArea(owner, "Studio");
   archivedArea = await createArea(owner, "Vecchia");
   await owner
@@ -86,12 +91,14 @@ beforeEach(() => {
   session = owner;
 });
 
+// Not as the users: an item that was not discarded, they cannot delete (§3.4).
 afterEach(async () => {
-  for (const client of [owner, other])
-    for (const table of ["inbox_items", "tasks", "notes"] as const) {
-      const { error } = await client.from(table).delete().neq("id", NO_ONE);
-      if (error) throw error;
-    }
+  for (const table of ["inbox_items", "tasks", "notes"] as const)
+    await adminClient()
+      .from(table)
+      .delete()
+      .in("user_id", [ownerId, otherId])
+      .throwOnError();
 });
 
 async function capture(text = "Latte") {
@@ -180,12 +187,76 @@ describe("capture", () => {
       ]);
     });
 
-    it("takes the last text, while the item is to be sorted", async () => {
+    it("another text while it is to be sorted: a new item, the old one untouched", async () => {
       const id = await capture("Latte");
+      const before = await getPendingItem(id);
       await captureItem({ id, text: "Latte e pane" });
-      expect(await allItems()).toEqual([
-        { id, text: "Latte e pane", result_type: null },
-      ]);
+      expect(await getPendingItem(id)).toEqual(before);
+      expect(await pending()).toEqual(["Latte e pane", "Latte"]);
+    });
+
+    it("the answer gets lost, then the item is corrected in the list: the correction stays", async () => {
+      const id = await capture("Late");
+      await updateItemText(id, "Latte");
+      for (let time = 0; time < 3; time++)
+        await captureItem({ id, text: "Late" });
+      // The old text is there too, once: what was sent is never thrown away.
+      expect(texts(await allItems())).toEqual(["Latte", "Late"]);
+      expect((await getPendingItem(id))?.text).toBe("Latte");
+
+      // That item corrected as well: it had this text, so it was saved.
+      const { id: second } = (await allItems())[1];
+      await updateItemText(second, "Latte intero");
+      await captureItem({ id, text: "Late" });
+      expect(texts(await allItems())).toEqual(["Latte", "Latte intero"]);
+    });
+
+    it("each text has its item, whatever the order they are repeated in", async () => {
+      const id = await capture("Latte");
+      for (const text of ["Pane", "Uova", "Pane", "Latte", "Uova"])
+        await captureItem({ id, text });
+      expect(texts(await allItems())).toEqual(["Latte", "Pane", "Uova"]);
+    });
+
+    it("the same text under two ids is two items, also the second ones", async () => {
+      for (const id of [await capture("Latte"), await capture("Latte")])
+        await captureItem({ id, text: "Pane" });
+      expect(await pending()).toEqual(["Pane", "Pane", "Latte", "Latte"]);
+    });
+
+    it("the id is the same in capitals", async () => {
+      const id = await capture("Latte");
+      for (const text of ["Latte", "Pane", "Pane"])
+        await captureItem({ id: id.toUpperCase(), text });
+      await captureItem({ id, text: "Pane" });
+      expect(texts(await allItems())).toEqual(["Latte", "Pane"]);
+    });
+
+    it("the new item has a valid uuid (version 8), that is handled like any other", async () => {
+      const id = await capture("Latte");
+      await captureItem({ id, text: "Pane" });
+      const second = (await allItems())[1].id;
+      expect(second).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+      );
+      expect(await sortItemToTask(second, task())).toMatchObject({ ok: true });
+    });
+
+    it("two texts that arrive together are two items, each once", async () => {
+      for (let round = 0; round < 5; round++) {
+        const id = randomUUID();
+        const [one, two] = [`Latte ${round}`, `Pane ${round}`];
+        await Promise.all(
+          [one, two, one, two, two, one].map((text) =>
+            captureItem({ id, text }),
+          ),
+        );
+        // And again: nothing is added.
+        for (const text of [one, two]) await captureItem({ id, text });
+        expect(
+          (await pending()).filter((text) => text.endsWith(` ${round}`)).sort(),
+        ).toEqual([one, two]);
+      }
     });
 
     it("makes one item even if the two arrive together", async () => {
@@ -233,6 +304,30 @@ describe("capture", () => {
       },
     );
 
+    it.each(ends)(
+      "%s, another text many times: one new item, whatever becomes of it",
+      async (end, run) => {
+        const id = await capture("Latte");
+        await run(id);
+        const again = () => captureItem({ id, text: "Pane" });
+        for (let time = 0; time < 4; time++) await again();
+        await Promise.all([again(), again(), again()]);
+        expect(texts(await allItems())).toEqual(["Latte", "Pane"]);
+
+        await run((await allItems())[1].id);
+        await again();
+        expect(
+          (await allItems()).map(({ text, result_type }) => [
+            text,
+            result_type,
+          ]),
+        ).toEqual([
+          ["Latte", end],
+          ["Pane", end],
+        ]);
+      },
+    );
+
     it("saves it again if it had been deleted", async () => {
       const id = await capture("Latte");
       await discardItem(id);
@@ -241,14 +336,34 @@ describe("capture", () => {
       expect(await pending()).toEqual(["Latte"]);
     });
 
-    it("saves it under another id if that one belongs to someone else", async () => {
+    it("saves it under another id if that one belongs to someone else, once", async () => {
       session = other;
       const id = await capture("Altrui");
       session = owner;
-      await captureItem({ id, text: "Mia" });
-      expect(await pending()).toEqual(["Mia"]);
+      for (let time = 0; time < 3; time++)
+        await captureItem({ id, text: "Mia" });
+      // The same text as theirs: it is not "already saved", they are not mine.
+      await captureItem({ id, text: "Altrui" });
+      expect(await pending()).toEqual(["Altrui", "Mia"]);
       session = other;
       expect(await pending()).toEqual(["Altrui"]);
+    });
+
+    it("saves it even if the second id belongs to someone else too", async () => {
+      // The id the text gets, found by letting it be given.
+      const id = await capture("Latte");
+      await captureItem({ id, text: "Pane" });
+      const second = (await allItems())[1].id;
+      await adminClient()
+        .from("inbox_items")
+        .update({ user_id: otherId })
+        .in("id", [id, second])
+        .throwOnError();
+
+      await captureItem({ id, text: "Pane" });
+      expect(await pending()).toEqual(["Pane"]);
+      session = other;
+      expect(await pending()).toEqual(["Pane", "Latte"]);
     });
   });
 });

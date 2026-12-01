@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PostgrestError } from "@supabase/supabase-js";
 import { isArchivedArea, type AreaRefusal } from "@/lib/core/areas";
 import {
@@ -75,16 +76,47 @@ export async function getPendingItem(id: string): Promise<InboxItem | null> {
   return data;
 }
 
-// Saves a text under the id chosen by the browser. The same call may arrive twice (the first answer
-// got lost, so it was sent again, maybe after correcting the text), and the item may have moved on
-// meanwhile. When this returns, the text is in the database: at worst twice, never zero times.
+// Saves a text under the id chosen by the browser. The same call may arrive more than once (the
+// answer got lost, so it was sent again, maybe after correcting the text), also together, and the
+// item may have moved on meanwhile. It never writes over an item that exists (§3.3): when this
+// returns, the text has been saved, in an item of its own unless one already had it.
+//
+// Accepted: if the item was corrected in the list, sending the old text again adds it as a second
+// item. Nothing here can tell that from a text corrected in the draft, and twice is better than lost.
 export async function captureItem({ id, text }: Capture): Promise<void> {
   if (await insertItem({ id, text })) return;
 
-  // The id is taken. Still to be sorted: it is the same item, with the last text.
-  if (await updateItemText(id, text)) return;
+  // The id is taken. With this very text, whatever became of the item, it had been saved.
+  if ((await textOfItem(id)) === text) return;
 
-  // Sorted or discarded already. With this same text, it had been saved...
+  // With another one, or it cannot be seen (deleted a moment ago, or of someone else): a new item.
+  // Its id always comes out the same, so the third time finds what the second one saved.
+  const ownId = idOfText(id, text);
+  if (await insertItem({ id: ownId, text })) return;
+
+  // That id belongs to this text alone: an item there had it, even if it was corrected since.
+  if ((await textOfItem(ownId)) !== null) return;
+
+  // Taken by a row that cannot be seen either. Any id: at worst the text is there twice.
+  await insertItem({ text });
+}
+
+// A uuid made from the id of a draft and its text: the same two always give the same one. Version 8
+// is the one for a content the standard leaves free (RFC 9562).
+function idOfText(id: string, text: string): string {
+  const bytes = createHash("sha256")
+    // An id has no line breaks, so where it ends is certain. Postgres ignores its case.
+    .update(`${id.toLowerCase()}\n${text}`)
+    .digest()
+    .subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x80;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString("hex");
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
+}
+
+// Whatever its state. Null if there is none, or it cannot be seen.
+async function textOfItem(id: string): Promise<string | null> {
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("inbox_items")
@@ -92,11 +124,7 @@ export async function captureItem({ id, text }: Capture): Promise<void> {
     .eq("id", id)
     .maybeSingle();
   if (error) throw databaseFailure("inbox.capture", error);
-  if (data?.text === text) return;
-
-  // ...with another one, what was sorted stays as history and this is a new item. The same if the
-  // row cannot be seen (deleted a moment ago, or an id of someone else).
-  await insertItem({ text });
+  return data?.text ?? null;
 }
 
 // False if the id is taken.

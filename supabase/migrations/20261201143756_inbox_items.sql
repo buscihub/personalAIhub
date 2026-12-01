@@ -73,7 +73,7 @@ with check (user_id = (select auth.uid()));
 
 create policy inbox_items_delete_own on public.inbox_items
 for delete to authenticated
-using (user_id = (select auth.uid()));
+using (user_id = (select auth.uid()) and result_type = 'discarded');
 
 create policy inbox_items_require_aal2 on public.inbox_items
 as restrictive

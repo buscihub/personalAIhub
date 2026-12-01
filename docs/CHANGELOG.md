@@ -7,6 +7,13 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-01 — Correzioni di fine fase 1
+
+- Il testo scritto prima dell'idratazione non viene più perso nelle textarea: corretti `components/ui/field.tsx` (Field) e `components/forms/edit-form.tsx` (`autoComplete` off in EditForm). Era il difetto segnalato nella voce 1.7.
+- `supabase/migrations/20261201143756_inbox_items.sql`: la policy di delete su `inbox_items` vale solo per le voci scartate (migrazione Inbox non ancora applicata nel cloud, quindi modificata sul posto); adattati `lib/modules/organizzazione/inbox/repository.ts` e `draft.ts`.
+- Cattura Inbox (`app/(organizzazione)/inbox/capture-form.tsx`): i ritentativi non sovrascrivono la voce già creata; l'id è derivato (§3.3).
+- Test: nuovo `tests/e2e/early-typing.spec.ts`; estesi `tests/components/ui.test.ts`, `tests/db/inbox-repository.test.ts`, `tests/rls/inbox-items.test.ts`, `tests/e2e/inbox.spec.ts`, `tests/e2e/helpers/pages.ts`. Verificati: `npm run check` 909 test, `test:db` 305, build, E2E 94. Non verificati Safari, Firefox, iPhone.
+
 ## 2026-12-01 — 1.7 Gestione aree
 
 - `app/(organizzazione)/aree/`: pagina protetta e azioni per creare, modificare, riordinare, archiviare e ripristinare le aree; voce Aree aggiunta al menu "Altro" (`components/nav/sections.ts`, `lib/core/routes.ts`).

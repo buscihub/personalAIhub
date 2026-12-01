@@ -109,7 +109,7 @@ describe("owner with aal2", () => {
     expect((await ownerItem(id)).text).toBe("Mine");
   });
 
-  it("updates and deletes it; updated_at moves by itself", async () => {
+  it("updates it; updated_at moves by itself", async () => {
     const before = await ownerItem();
     const { data, error } = await ownerAal2
       .from("inbox_items")
@@ -125,13 +125,6 @@ describe("owner with aal2", () => {
     expect(Date.parse(data!.updated_at)).toBeGreaterThan(
       Date.parse(before.updated_at),
     );
-
-    const deletion = await ownerAal2
-      .from("inbox_items")
-      .delete()
-      .eq("id", itemId)
-      .select("id");
-    expect(deletion.data).toEqual([{ id: itemId }]);
   });
 
   it("cannot give an item to another user, nor create one for them", async () => {
@@ -453,6 +446,116 @@ describe("the history of a sorted item", () => {
   });
 });
 
+describe("deletion by the owner, one state at a time", () => {
+  // Every state an item can be in; a deletion the policy forbids is no error, just zero rows.
+  const states = [
+    { state: "to be sorted", reach: async () => {}, deletable: false },
+    ...sortings.map(({ name, sort }) => ({
+      state: `sorted (${name})`,
+      reach: async (id: string) => {
+        expect((await sort(ownerAal2, id)).error).toBeNull();
+      },
+      deletable: false,
+    })),
+    {
+      state: "sorted (event)",
+      reach: async (id: string) => {
+        await ownerAal2
+          .from("inbox_items")
+          .update({
+            processed_at: "now",
+            result_type: "event",
+            result_id: randomUUID(),
+          })
+          .eq("id", id)
+          .throwOnError();
+      },
+      deletable: false,
+    },
+    {
+      state: "discarded",
+      reach: async (id: string) => {
+        await ownerAal2
+          .from("inbox_items")
+          .update({ processed_at: "now", result_type: "discarded" })
+          .eq("id", id)
+          .throwOnError();
+      },
+      deletable: true,
+    },
+  ];
+
+  it.each(states)(
+    "$state: deleted $deletable",
+    async ({ reach, deletable }) => {
+      await reach(itemId);
+      const before = await ownerItem();
+      const { data, error } = await ownerAal2
+        .from("inbox_items")
+        .delete()
+        .eq("id", itemId)
+        .select("id");
+      expect(error).toBeNull();
+      expect(data).toEqual(deletable ? [{ id: itemId }] : []);
+
+      if (!deletable) {
+        expect(await ownerItem()).toEqual(before);
+        return;
+      }
+      const after = localSql(
+        `select id from public.inbox_items where id = '${itemId}';`,
+      );
+      expect(after).toEqual([]);
+    },
+  );
+
+  it("without a filter, only the discarded ones go", async () => {
+    const discarded = await createItem({
+      text: "Discarded",
+      processed_at: new Date().toISOString(),
+      result_type: "discarded",
+    });
+    const sorted = await createItem({ text: "Sorted" });
+    await sortings[0].sort(ownerAal2, sorted.id);
+    const { data } = await ownerAal2
+      .from("inbox_items")
+      .delete()
+      .not("id", "is", null)
+      .select("id, result_type");
+    expect(data!.map(({ id }) => id)).toContain(discarded.id);
+    expect(data!.every(({ result_type }) => result_type === "discarded")).toBe(
+      true,
+    );
+    expect((await ownerItem()).result_type).toBeNull();
+    expect((await ownerItem(sorted.id)).result_type).toBe("task");
+  });
+
+  // A discarded item is the only one its owner could delete: the other sessions cannot either.
+  it("a discarded item is not deleted by another user, aal1 or anon", async () => {
+    await ownerAal2
+      .from("inbox_items")
+      .update({ processed_at: "now", result_type: "discarded" })
+      .eq("id", itemId)
+      .throwOnError();
+    const before = await ownerItem();
+    for (const client of [otherAal2, ownerAal1]) {
+      const { data, error } = await client
+        .from("inbox_items")
+        .delete()
+        .eq("id", itemId)
+        .select("id");
+      expect(error).toBeNull();
+      expect(data).toEqual([]);
+    }
+    const anon = await publishableClient()
+      .from("inbox_items")
+      .delete()
+      .eq("id", itemId);
+    expect(anon.error?.code).toBe("42501");
+    expect(await ownerItem()).toEqual(before);
+  });
+});
+
 describe("privileges", () => {
   // truncate would skip RLS altogether.
   it.each([
@@ -471,20 +574,30 @@ describe("privileges", () => {
 });
 
 describe("deleting the user", () => {
-  it("deletes the items, also the sorted ones", async () => {
+  // The delete policy is about the items one deletes; this comes from auth.users.
+  it("deletes the items, whatever their state", async () => {
     const email = "rls-inbox-deleted@example.invalid";
     const user = await createTestUser(email);
     const { client } = await enrollTotp(user);
     const { data } = await client
       .from("inbox_items")
-      .insert([{ text: "To be sorted" }, { text: "Sorted" }])
+      .insert([
+        { text: "To be sorted" },
+        { text: "Sorted" },
+        { text: "Discarded" },
+      ])
       .select("id");
     expect((await sortings[0].sort(client, data![1].id)).error).toBeNull();
+    await client
+      .from("inbox_items")
+      .update({ processed_at: "now", result_type: "discarded" })
+      .eq("id", data![2].id)
+      .throwOnError();
     const count = () =>
       localSql(
         `select count(*) from public.inbox_items where user_id = '${user.id}';`,
       );
-    expect(count()).toEqual(["2"]);
+    expect(count()).toEqual(["3"]);
 
     await deleteUsersByEmail(email);
     expect(count()).toEqual(["0"]);

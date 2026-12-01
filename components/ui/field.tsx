@@ -1,4 +1,6 @@
-import { useId, type ComponentProps } from "react";
+"use client";
+
+import { useId, useSyncExternalStore, type ComponentProps } from "react";
 
 type Control =
   | ({ as?: "input" } & ComponentProps<"input">)
@@ -17,7 +19,7 @@ export function Field({
   const errorId = `${id}-error`;
   // The union above already made sure the props belong to this tag; TypeScript loses that link
   // once they are spread, so the tag is given the narrowest of the three types.
-  const Tag = as as "input";
+  const Tag = (as === "textarea" ? Textarea : as) as "input";
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-sm font-medium">
@@ -38,3 +40,29 @@ export function Field({
     </div>
   );
 }
+
+// When React takes over a <textarea> the server sent, it writes its text in it once more, over what
+// was typed before this code arrived (an <input> is left as it is). So while it does, the text it
+// is given is the one in the page: it is read by every attempt, also one React throws away and
+// starts again, and no attempt changes it. Then `defaultValue` is the real one again, for a form
+// that is reset. A controlled textarea (`value`) has its text from its own owner.
+//
+// autoComplete: on "back" or a reload a browser puts in the fields what they had when the page was
+// left. That is not typed, it may be older than what is saved, and from here it looks the same.
+function Textarea(props: ComponentProps<"textarea">) {
+  const { id, value, defaultValue } = props;
+  const text = useSyncExternalStore(
+    subscribeToNothing,
+    () => defaultValue,
+    // On the server, and in the browser only for what the server sent.
+    () => {
+      if (typeof document === "undefined" || value !== undefined)
+        return defaultValue;
+      const sent = document.getElementById(id ?? "");
+      return sent instanceof HTMLTextAreaElement ? sent.value : defaultValue;
+    },
+  );
+  return <textarea autoComplete="off" {...props} defaultValue={text} />;
+}
+
+const subscribeToNothing = () => () => {};

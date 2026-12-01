@@ -47,6 +47,22 @@ describe("Field", () => {
     },
   );
 
+  // What the browser puts back by itself would pass for text just typed.
+  it("sends a textarea with its text, that the browser must not restore", () => {
+    const markup = html(
+      h(Field, { as: "textarea", label: "Note", defaultValue: "Uno <due>" }),
+    );
+    expect(markup).toMatch(/<textarea[^>]*>Uno &lt;due&gt;<\/textarea>/);
+    expect(markup).toMatch(/<textarea[^>]* autocomplete="off"/i);
+  });
+
+  it("sends a controlled textarea with its value", () => {
+    const markup = html(
+      h(Field, { as: "textarea", label: "Note", value: "Uno", readOnly: true }),
+    );
+    expect(markup).toContain(">Uno</textarea>");
+  });
+
   it("ties the error to the control", () => {
     const markup = html(h(Field, { label: "Titolo", error: "Obbligatorio" }));
     const id = attribute(markup, /aria-describedby="([^"]+)"/);

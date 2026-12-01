@@ -45,11 +45,10 @@ export async function signInNewUser(
   return user;
 }
 
-// Until React has taken over the element the server sent. Needed before writing, right after a
-// page.goto, in a textarea that already has a text: hydration writes that text in it once more.
-// Playwright's own checks cannot see it, the markup is the same before and after. The element has
-// its fiber while hydration is still being prepared (and it can start again), so the fiber has to
-// be in the tree on screen, the `current` one of the root.
+// Until React has taken over the element the server sent. Playwright's own checks cannot see it,
+// the markup is the same before and after. The element has its fiber while hydration is still being
+// prepared (and it can start again), so the fiber has to be in the tree on screen, the `current` one
+// of the root. (A text written earlier is not lost: early-typing.spec.ts.)
 export async function waitForHydration(locator: Locator) {
   const element = await locator.elementHandle();
   await locator.page().waitForFunction((node) => {
