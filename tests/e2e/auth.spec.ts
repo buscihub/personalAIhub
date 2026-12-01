@@ -12,7 +12,7 @@ import {
   strongPassword,
   type TestUser,
 } from "./helpers/supabase";
-import { totpCode, wrongCode } from "./helpers/totp";
+import { totpCode, wrongCode } from "@/tests/helpers/totp";
 
 // Task 0.5: login → TOTP against the local stack. Each test has its own user, deleted at the end.
 

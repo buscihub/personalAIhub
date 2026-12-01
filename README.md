@@ -33,8 +33,22 @@ Si entra solo con l'account esistente: non c'è registrazione.
    Il link di reset va aperto nello stesso browser da cui è stato chiesto. Nel cloud le email partono solo verso
    gli indirizzi del team Supabase (piano Free, senza SMTP proprio) e con un limite basso di invii l'ora:
    vedi [ADR-0010](docs/adr/0010-reset-con-link-standard-pkce.md).
+7. Crea le 7 aree iniziali per l'utente appena creato (vedi sotto).
 
 Per fermare lo stack: `supabase stop`.
+
+### Aree iniziali in locale
+
+La migrazione crea le 7 aree solo per gli utenti che esistono quando viene applicata. In locale l'utente nasce dopo,
+quindi, creato l'utente:
+
+```sh
+supabase db query --file supabase/default_areas.sql
+```
+
+Il comando si può ripetere: le aree con un nome già presente non cambiano (una rinominata torna invece col nome
+originale). `supabase db reset` riapplica le migrazioni e cancella tutti i dati locali: dopo, ricrea l'utente e rilancia
+il comando.
 
 ## Comandi
 

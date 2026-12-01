@@ -10,6 +10,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // One shared local database: one test file at a time.
+    fileParallelism: false,
     include: ["tests/db/**/*.test.ts", "tests/rls/**/*.test.ts"],
     // Always the local stack: these tests create users and must never hit the cloud project.
     env: {

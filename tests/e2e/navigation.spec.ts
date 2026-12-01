@@ -5,7 +5,7 @@ import {
   deleteUsersByEmail,
   enrollVerifiedTotp,
 } from "./helpers/supabase";
-import { totpCode } from "./helpers/totp";
+import { totpCode } from "@/tests/helpers/totp";
 
 // Task 0.6: after login + code, the navigation is visible and every section opens its page,
 // on a phone (bottom bar) and on a desktop (sidebar).

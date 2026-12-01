@@ -239,7 +239,7 @@ l'interfaccia.
 | `service_role` | bypassa la RLS: solo negli script (import Notion) e nei cron, lato server; mai nel browser né in `NEXT_PUBLIC_*` |
 
 **Come si applica `aal2`.** Su ogni tabella, oltre alle policy di proprietà (permissive), c'è una policy
-`as restrictive` per il ruolo `authenticated` con `(select auth.jwt() ->> 'aal') = 'aal2'` in `using` e
+`as restrictive` per il ruolo `authenticated` con `((select auth.jwt()) ->> 'aal') = 'aal2'` in `using` e
 `with check`: le policy restrittive si combinano in AND con le altre, quindi senza `aal2` nessuna operazione
 passa, qualunque cosa dicano le policy di proprietà. Lo stesso controllo c'è nell'app, su pagine, route
 handler e server action (una sessione `aal1` viene mandata alla verifica del codice): l'app dà l'esperienza
@@ -373,7 +373,7 @@ verificato.
 - **Uscita:** URL pubblico che chiede login e codice TOTP, senza possibilità di registrarsi; il fattore è registrato; una sessione con la sola password non arriva a nessuna pagina; dopo l'accesso, layout vuoto con la navigazione; test di login e secondo fattore verdi; `npm run check` verde.
 
 **Fase 1 · Nucleo SPACE**
-- [ ] 1.1 Migrazione: `areas` (con le 7 aree) e `tasks`, RLS (proprietà + `aal2` restrittiva) e test RLS
+- [x] 1.1 Migrazione: `areas` (con le 7 aree) e `tasks`, RLS (proprietà + `aal2` restrittiva) e test RLS
 - [ ] 1.2 Test che impone `requireAal2()` a pagine, server action e route handler; repository e pagine task: crea, modifica, completa, elimina, filtri per area (anche "Senza area")/priorità/stato
 - [ ] 1.3 Migrazione + repository + pagina `notes` (Markdown, link)
 - [ ] 1.4 Migrazione `inbox_items` e funzione di smistamento (ADR prima del codice); pagina Inbox con campo di cattura, smistamento manuale (→ task / nota), Scarta e vista "Scartate" (ripristina, elimina)

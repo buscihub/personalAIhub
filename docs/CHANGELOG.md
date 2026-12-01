@@ -7,6 +7,19 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-01 — 1.1 Migrazione `areas` e `tasks`, RLS e test
+
+- `supabase/migrations/20261201130639_areas_tasks.sql`: enum `task_status` e `task_priority`; tabelle `areas` e `tasks`
+  (chiave esterna composta `(area_id, user_id)` verso `areas`); indici; trigger per `updated_at` e `completed_at`;
+  permessi ridotti (nessun delete su `areas`).
+- RLS: una policy di proprietà per operazione e una policy restrittiva `aal2` per tabella, nella forma
+  `((select auth.jwt()) ->> 'aal')` (§3.4, aggiornata con l'ok dell'autore per togliere l'avviso `auth_rls_initplan`).
+- Le 7 aree iniziali sono create dalla migrazione per gli utenti esistenti; `supabase/default_areas.sql` ripete lo
+  stesso inserimento per gli utenti nati dopo. `lib/db/database.types.ts` rigenerato.
+- Test: `tests/rls/` (`areas`, `tasks`, `functions`) con helper in `tests/helpers/` (`local-sql.ts`, `users.ts`,
+  `totp.ts` spostato dagli E2E). Verificati: `npm run check` 199 test, `test:db` 51 (43 in `tests/rls`), build, E2E 9.
+- La migrazione è applicata solo in locale: il `supabase db push` è previsto a fine fase.
+
 ## 2026-12-01 — Revisione della specifica per la fase 1
 
 - §3.3: `priority` in inglese (`high`, `medium`, `low`); area, priorità e scadenza facoltative; aree iniziali create

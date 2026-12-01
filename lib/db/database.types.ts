@@ -34,7 +34,94 @@ export type Database = {
   };
   public: {
     Tables: {
-      [_ in never]: never;
+      areas: {
+        Row: {
+          archived: boolean;
+          color: string | null;
+          created_at: string;
+          emoji: string | null;
+          id: string;
+          name: string;
+          sort_order: number;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived?: boolean;
+          color?: string | null;
+          created_at?: string;
+          emoji?: string | null;
+          id?: string;
+          name: string;
+          sort_order?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          archived?: boolean;
+          color?: string | null;
+          created_at?: string;
+          emoji?: string | null;
+          id?: string;
+          name?: string;
+          sort_order?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      tasks: {
+        Row: {
+          area_id: string | null;
+          completed_at: string | null;
+          created_at: string;
+          due_date: string | null;
+          id: string;
+          notes: string | null;
+          priority: Database["public"]["Enums"]["task_priority"] | null;
+          status: Database["public"]["Enums"]["task_status"];
+          title: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          area_id?: string | null;
+          completed_at?: string | null;
+          created_at?: string;
+          due_date?: string | null;
+          id?: string;
+          notes?: string | null;
+          priority?: Database["public"]["Enums"]["task_priority"] | null;
+          status?: Database["public"]["Enums"]["task_status"];
+          title: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          area_id?: string | null;
+          completed_at?: string | null;
+          created_at?: string;
+          due_date?: string | null;
+          id?: string;
+          notes?: string | null;
+          priority?: Database["public"]["Enums"]["task_priority"] | null;
+          status?: Database["public"]["Enums"]["task_status"];
+          title?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "tasks_area_id_user_id_fkey";
+            columns: ["area_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "areas";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -43,7 +130,8 @@ export type Database = {
       [_ in never]: never;
     };
     Enums: {
-      [_ in never]: never;
+      task_priority: "high" | "medium" | "low";
+      task_status: "todo" | "in_progress" | "done";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -173,6 +261,9 @@ export const Constants = {
     Enums: {},
   },
   public: {
-    Enums: {},
+    Enums: {
+      task_priority: ["high", "medium", "low"],
+      task_status: ["todo", "in_progress", "done"],
+    },
   },
 } as const;
