@@ -1,6 +1,6 @@
 "use client";
 
-import { EditForm } from "@/components/forms/edit-form";
+import { EditForm, TitleField } from "@/components/forms/edit-form";
 import { Field } from "@/components/ui/field";
 import type { Area } from "@/lib/core/areas";
 import {
@@ -16,6 +16,7 @@ export function EditNoteForm({ note, areas }: { note: Note; areas: Area[] }) {
     <EditForm label="Modifica nota" item={note} action={updateNoteAction}>
       {(errors) => (
         <>
+          <TitleField title={note.title} error={errors?.title} />
           <Field
             as="select"
             label="Stato"

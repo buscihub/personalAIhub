@@ -71,6 +71,43 @@ export type Database = {
         };
         Relationships: [];
       };
+      inbox_items: {
+        Row: {
+          created_at: string;
+          id: string;
+          processed_at: string | null;
+          result_id: string | null;
+          result_type: string | null;
+          source: string;
+          text: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          processed_at?: string | null;
+          result_id?: string | null;
+          result_type?: string | null;
+          source?: string;
+          text: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          processed_at?: string | null;
+          result_id?: string | null;
+          result_type?: string | null;
+          source?: string;
+          text?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       notes: {
         Row: {
           area_id: string | null;
@@ -172,7 +209,27 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      sort_inbox_item_to_note: {
+        Args: {
+          p_area_id?: string;
+          p_body?: string;
+          p_item_id: string;
+          p_title: string;
+          p_url?: string;
+        };
+        Returns: string;
+      };
+      sort_inbox_item_to_task: {
+        Args: {
+          p_area_id?: string;
+          p_due_date?: string;
+          p_item_id: string;
+          p_notes?: string;
+          p_priority?: Database["public"]["Enums"]["task_priority"];
+          p_title: string;
+        };
+        Returns: string;
+      };
     };
     Enums: {
       note_status: "idea" | "in_progress" | "archived";

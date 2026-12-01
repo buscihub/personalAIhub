@@ -1,6 +1,6 @@
 "use client";
 
-import { EditForm } from "@/components/forms/edit-form";
+import { EditForm, TitleField } from "@/components/forms/edit-form";
 import { Field } from "@/components/ui/field";
 import type { Area } from "@/lib/core/areas";
 import {
@@ -16,6 +16,7 @@ export function EditTaskForm({ task, areas }: { task: Task; areas: Area[] }) {
     <EditForm label="Modifica task" item={task} action={updateTaskAction}>
       {(errors) => (
         <>
+          <TitleField title={task.title} error={errors?.title} />
           <Field
             as="select"
             label="Stato"

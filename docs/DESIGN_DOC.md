@@ -376,7 +376,7 @@ verificato.
 - [x] 1.1 Migrazione: `areas` (con le 7 aree) e `tasks`, RLS (proprietà + `aal2` restrittiva) e test RLS
 - [x] 1.2 Test che impone `requireAal2()` a pagine, server action e route handler; repository e pagine task: crea, modifica, completa, elimina, filtri per area (anche "Senza area")/priorità/stato
 - [x] 1.3 Migrazione + repository + pagina `notes` (Markdown, link)
-- [ ] 1.4 Migrazione `inbox_items` e funzione di smistamento (ADR prima del codice); pagina Inbox con campo di cattura, smistamento manuale (→ task / nota), Scarta e vista "Scartate" (ripristina, elimina)
+- [x] 1.4 Migrazione `inbox_items` e funzione di smistamento (ADR prima del codice); pagina Inbox con campo di cattura, smistamento manuale (→ task / nota), Scarta e vista "Scartate" (ripristina, elimina)
   - Eccezione temporanea alla regola 7 (fino al 2.3): la cattura è un campo nella pagina Inbox con una sola bozza
     salvata sul dispositivo; se l'invio fallisce il testo resta e si riprova a mano, senza coda né ritentativo
     automatico.
@@ -462,6 +462,7 @@ routine, collegamento con i giorni di allenamento, strumenti per l'assistente.
 | [0008](adr/0008-cache-components.md) | Cache Components e Partial Prefetching attivi da subito | Guscio statico senza dati personali, sessione letta solo dentro `<Suspense>` o in route handler/server action, nessun `"use cache"` su dati per utente |
 | [0009](adr/0009-recupero-con-secondo-fattore.md) | Recupero della password con il secondo fattore | Il link di recupero apre una sessione `aal1`: prima della nuova password serve il codice TOTP (`/auth/confirm` → `/mfa/verify` → `/reset-password/new`); senza telefono niente reset dall'app |
 | [0010](adr/0010-reset-con-link-standard-pkce.md) | Reset della password con link standard e PKCE | Link standard di Supabase (modelli email non modificabili sul piano Free), `redirectTo` verso `/auth/confirm` sulla stessa origine da un elenco consentito, scambio del codice nello stesso browser; niente SMTP esterno |
+| [0011](adr/0011-smistamento-transazionale.md) | Smistamento dell'Inbox in un'unica transazione | Una funzione Postgres `security invoker` per destinazione: lock della voce, inserimento e segno nella stessa transazione; proposta, revisione a fine fase 1 |
 | [0012](adr/0012-direzione-visiva.md) | Direzione visiva "Vetro notturno" | Un solo accento ciano su blu profondo, vetro solo sopra il contenuto con ripiego opaco, tavolozza di 12 colori per le aree, menu "Altro" in alto, niente shadcn/ui in fase 1 |
 
 ## 7. Domande aperte

@@ -8,15 +8,19 @@ import { FormMessage } from "./form-message";
 import type { FormState } from "./form-state";
 import { useFormAction } from "./use-form-action";
 
-// The form of something that exists: its title, then the other fields (`children`).
-export function EditForm<Values extends { title: string }>({
+// The form of something that exists, with its fields (`children`).
+export function EditForm<Values>({
   label,
   item,
+  submitLabel = "Salva",
+  pendingLabel = "Salvo…",
   action,
   children,
 }: {
   label: string;
-  item: { id: string; title: string; updated_at: string };
+  item: { id: string; updated_at: string };
+  submitLabel?: string;
+  pendingLabel?: string;
   action: (formData: FormData) => Promise<FormState<Values>>;
   children: (errors: FieldErrors<Values> | undefined) => ReactNode;
 }) {
@@ -35,21 +39,32 @@ export function EditForm<Values extends { title: string }>({
         disabled={pending}
         className="flex min-w-0 flex-col gap-4"
       >
-        <Field
-          label="Titolo"
-          name="title"
-          required
-          autoComplete="off"
-          defaultValue={item.title}
-          error={fieldErrors?.title}
-        />
         {children(fieldErrors)}
       </fieldset>
       <FormMessage message={state?.error} tone="error" />
       <FormMessage message={saved && "Salvato."} tone="info" />
       <Button type="submit" disabled={pending}>
-        {pending ? "Salvo…" : "Salva"}
+        {pending ? pendingLabel : submitLabel}
       </Button>
     </form>
+  );
+}
+
+export function TitleField({
+  title,
+  error,
+}: {
+  title: string;
+  error: string | undefined;
+}) {
+  return (
+    <Field
+      label="Titolo"
+      name="title"
+      required
+      autoComplete="off"
+      defaultValue={title}
+      error={error}
+    />
   );
 }

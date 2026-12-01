@@ -7,6 +7,13 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-01 — 1.4 Migrazione `inbox_items`, smistamento e pagine Inbox
+
+- Migrazione `supabase/migrations/20261201143756_inbox_items.sql` con le due funzioni di smistamento, verso task e verso nota (ADR-0011, Proposta; solo in locale: `db push` a fine fase); tipi aggiornati in `lib/db/database.types.ts`, `lib/db/errors.ts` e `lib/core/routes.ts` estesi.
+- `lib/modules/organizzazione/inbox/` (repository, schema, valori, bozza di cattura in `localStorage`).
+- Pagine in `app/(organizzazione)/inbox/`: elenco con campo di cattura, smistamento dall'elenco (`[id]/task`, `[id]/nota`), correzione del testo (`[id]`), Scarta e vista `scartate/` (ripristina, elimina), con `actions.ts` e `messages.ts`; form di modifica condiviso adattato; l'uscita cancella la bozza (`components/nav/logout-button.tsx`).
+- Test: `tests/rls/inbox-items.test.ts`, `tests/db/inbox-repository.test.ts`, `tests/modules/inbox-schema.test.ts`, `tests/modules/inbox-draft.test.ts`, `tests/app/inbox-actions.test.ts`, `tests/e2e/inbox.spec.ts`. Verificati: `npm run check` 706 test, `test:db` 240, build, E2E 52. Non verificati Safari/WebKit e iPhone reale.
+
 ## 2026-12-01 — 1.3 Migrazione, repository e pagine `notes`
 
 - Migrazione `supabase/migrations/20261201141632_notes.sql` (solo in locale: `db push` a fine fase); tipi aggiornati in `lib/db/database.types.ts`.
