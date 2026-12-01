@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type { TablesInsert } from "@/lib/db/database.types";
+import type { TablesInsert, TablesUpdate } from "@/lib/db/database.types";
 import { localSql } from "@/tests/helpers/local-sql";
 import {
+  adminClient,
   createTestUser,
   deleteUsersByEmail,
   enrollTotp,
@@ -12,12 +13,14 @@ import {
   type TestUser,
 } from "@/tests/helpers/users";
 
-// Task 1.4 (design doc §3.3, §3.4, ADR-0011): who can see and write `inbox_items`, the three states
-// of an item, and the functions that sort it.
+// Tasks 1.4 and 1.9 (design doc §3.3, §3.4, ADR-0011): who can see and write `inbox_items`, the three
+// states of an item, the functions that sort it and those that bring it back.
 
 const OWNER_EMAIL = "rls-inbox-owner@example.invalid";
 const OTHER_EMAIL = "rls-inbox-other@example.invalid";
 const NOT_PENDING = "PT409";
+const NOT_RETURNABLE = "PT409";
+const SORTED = "PT409";
 
 let owner: TestUser;
 let other: TestUser;
@@ -446,45 +449,54 @@ describe("the history of a sorted item", () => {
   });
 });
 
-describe("deletion by the owner, one state at a time", () => {
-  // Every state an item can be in; a deletion the policy forbids is no error, just zero rows.
-  const states = [
-    { state: "to be sorted", reach: async () => {}, deletable: false },
-    ...sortings.map(({ name, sort }) => ({
-      state: `sorted (${name})`,
-      reach: async (id: string) => {
-        expect((await sort(ownerAal2, id)).error).toBeNull();
-      },
-      deletable: false,
-    })),
-    {
-      state: "sorted (event)",
-      reach: async (id: string) => {
-        await ownerAal2
-          .from("inbox_items")
-          .update({
-            processed_at: "now",
-            result_type: "event",
-            result_id: randomUUID(),
-          })
-          .eq("id", id)
-          .throwOnError();
-      },
-      deletable: false,
+// Every state an item can be in, and how it gets there from "to be sorted".
+const DISCARDED = { processed_at: "now", result_type: "discarded" };
+const PENDING = { processed_at: null, result_type: null, result_id: null };
+const states = [
+  { state: "to be sorted", reach: async () => {}, deletable: false },
+  ...sortings.map(({ name, sort }) => ({
+    state: `sorted (${name})`,
+    reach: async (id: string) => {
+      expect((await sort(ownerAal2, id)).error).toBeNull();
     },
-    {
-      state: "discarded",
-      reach: async (id: string) => {
-        await ownerAal2
-          .from("inbox_items")
-          .update({ processed_at: "now", result_type: "discarded" })
-          .eq("id", id)
-          .throwOnError();
-      },
-      deletable: true,
+    deletable: false,
+  })),
+  {
+    // No function makes one until phase 3. From "to be sorted", the only state the trigger lets out.
+    state: "sorted (event)",
+    reach: async (id: string) => {
+      const event = {
+        processed_at: "now",
+        result_type: "event",
+        result_id: randomUUID(),
+      };
+      const { data } = await ownerAal2
+        .from("inbox_items")
+        .update(event)
+        .eq("id", id)
+        .select("result_type")
+        .throwOnError();
+      expect(data).toEqual([{ result_type: "event" }]);
     },
-  ];
+    deletable: false,
+  },
+  {
+    state: "discarded",
+    reach: async (id: string) => {
+      await ownerAal2
+        .from("inbox_items")
+        .update(DISCARDED)
+        .eq("id", id)
+        .throwOnError();
+    },
+    deletable: true,
+  },
+];
+const sortedStates = states.filter(({ state }) => state.startsWith("sorted"));
+const otherStates = states.filter(({ state }) => !state.startsWith("sorted"));
 
+describe("deletion by the owner, one state at a time", () => {
+  // A deletion the policy forbids is no error, just zero rows.
   it.each(states)(
     "$state: deleted $deletable",
     async ({ reach, deletable }) => {
@@ -553,6 +565,640 @@ describe("deletion by the owner, one state at a time", () => {
       .eq("id", itemId);
     expect(anon.error?.code).toBe("42501");
     expect(await ownerItem()).toEqual(before);
+  });
+});
+
+// Who writes: RLS does not stop service_role, the trigger does.
+const writers = [
+  { writer: "the owner", client: () => ownerAal2 },
+  { writer: "service_role", client: () => adminClient() },
+];
+
+describe.each(writers)("the trigger, for $writer", ({ client }) => {
+  const update = (
+    changes: TablesUpdate<"inbox_items">,
+    id = itemId,
+  ): PromiseLike<{ error: { code: string } | null; data: unknown }> =>
+    client().from("inbox_items").update(changes).eq("id", id).select("id");
+
+  async function expectUnchanged(changes: TablesUpdate<"inbox_items">) {
+    const before = await ownerItem();
+    expect((await update(changes)).error?.code).toBe(SORTED);
+    expect(await ownerItem()).toEqual(before);
+  }
+  async function expectChanged(changes: TablesUpdate<"inbox_items">) {
+    const { error, data } = await update(changes);
+    expect(error).toBeNull();
+    expect(data).toEqual([{ id: itemId }]);
+  }
+  // Every state written by hand, the ones that name an element with an invented id.
+  const at = "2026-12-01T10:00:00+00:00";
+  const targets: [string, TablesUpdate<"inbox_items">][] = [
+    ["to be sorted", PENDING],
+    ["discarded", { ...DISCARDED, result_id: null }],
+    ...["task", "note", "event"].map(
+      (result_type): [string, TablesUpdate<"inbox_items">] => [
+        result_type,
+        { processed_at: at, result_type, result_id: randomUUID() },
+      ],
+    ),
+  ];
+  const single: [string, TablesUpdate<"inbox_items">][] = [
+    ["text", { text: "Rewritten" }],
+    ["the same text", { text: "Owner item" }],
+    ["source", { source: "pwa" }],
+    ["id", { id: randomUUID() }],
+    ["created_at", { created_at: at }],
+    ["updated_at", { updated_at: at }],
+    ["processed_at", { processed_at: at }],
+    ["result_type", { result_type: "note" }],
+    ["result_type, another", { result_type: "task" }],
+    ["result_id", { result_id: randomUUID() }],
+    ["processed_at alone to null", { processed_at: null }],
+  ];
+
+  describe.each(sortedStates)("$state", ({ state, reach }) => {
+    beforeEach(() => reach(itemId));
+
+    it.each(single)("does not change: %s", async (_, changes) => {
+      await expectUnchanged(changes);
+    });
+
+    it("does not change owner", async () => {
+      await expectUnchanged({ user_id: other.id });
+    });
+
+    it.each(targets)("does not become: %s", async (_, target) => {
+      await expectUnchanged(target);
+    });
+
+    it("is not overwritten by an upsert", async () => {
+      const before = await ownerItem();
+      const { error } = await client()
+        .from("inbox_items")
+        .upsert({ id: itemId, text: "Again", user_id: owner.id });
+      expect(error?.code).toBe(SORTED);
+      expect(await ownerItem()).toEqual(before);
+    });
+
+    it("stops an update of many rows, that changes none", async () => {
+      const another = await createItem({ text: "To be sorted" });
+      const { error } = await client()
+        .from("inbox_items")
+        .update({ text: "All" })
+        .in("id", [itemId, another.id]);
+      expect(error?.code).toBe(SORTED);
+      expect((await ownerItem(another.id)).text).toBe("To be sorted");
+    });
+
+    const returns = !state.includes("event");
+    describe("once its element is gone", () => {
+      beforeEach(async () => {
+        const { result_type, result_id } = await ownerItem();
+        if (result_type === "event") return;
+        await ownerAal2
+          .from(result_type === "task" ? "tasks" : "notes")
+          .delete()
+          .eq("id", result_id!)
+          .throwOnError();
+      });
+
+      it(`goes back to be sorted: ${returns}`, async () => {
+        if (!returns) return expectUnchanged(PENDING);
+        const before = await ownerItem();
+        await expectChanged(PENDING);
+        const after = await ownerItem();
+        expect(after).toEqual({
+          ...before,
+          ...PENDING,
+          updated_at: after.updated_at,
+        });
+        expect(Date.parse(after.updated_at)).toBeGreaterThan(
+          Date.parse(before.updated_at),
+        );
+      });
+
+      it("updated_at is still the one of the database", async () => {
+        if (!returns) return;
+        await expectChanged({ ...PENDING, updated_at: "2000-01-01T00:00:00Z" });
+        expect(Date.parse((await ownerItem()).updated_at)).toBeGreaterThan(
+          Date.parse("2026-01-01T00:00:00Z"),
+        );
+      });
+
+      it.each(single)("does not change: %s", async (_, changes) => {
+        await expectUnchanged(changes);
+      });
+
+      it.each(targets.slice(1))("does not become: %s", async (_, target) => {
+        await expectUnchanged(target);
+      });
+
+      it.each(
+        single.filter(
+          ([column]) => !/processed|result|updated_at|the same/.test(column),
+        ),
+      )("does not go back with another: %s", async (_, changes) => {
+        await expectUnchanged({ ...PENDING, ...changes });
+      });
+
+      it("does not go back to another owner", async () => {
+        await expectUnchanged({ ...PENDING, user_id: other.id });
+      });
+    });
+  });
+
+  describe.each(otherStates)("$state", ({ reach }) => {
+    beforeEach(() => reach(itemId));
+
+    it.each(targets)("becomes: %s", async (_, target) => {
+      await expectChanged(target);
+      expect(await ownerItem()).toMatchObject(
+        target.processed_at === "now"
+          ? { ...target, processed_at: expect.any(String) }
+          : target,
+      );
+    });
+
+    it("its text changes", async () => {
+      await expectChanged({ text: "Rewritten" });
+      expect((await ownerItem()).text).toBe("Rewritten");
+    });
+  });
+});
+
+describe("the trigger and what the caller cannot see", () => {
+  // A made-up result_id that names a row of someone else (ADR-0011: accepted).
+  const namingTaskOf = async (client: DbClient) => {
+    const { data } = await client
+      .from("tasks")
+      .insert({ title: "Theirs" })
+      .select()
+      .single()
+      .throwOnError();
+    const item = await createItem({
+      text: "Made up",
+      processed_at: "now",
+      result_type: "task",
+      result_id: data.id,
+    });
+    const task = () =>
+      client.from("tasks").select().eq("id", data.id).single().throwOnError();
+    return { item, created: data, task };
+  };
+
+  it("another user's task counts as missing: the caller's own item is reopened, no more", async () => {
+    const { item, created, task } = await namingTaskOf(otherAal2);
+    const { error } = await ownerAal2
+      .from("inbox_items")
+      .update(PENDING)
+      .eq("id", item.id);
+    expect(error).toBeNull();
+    expect(await ownerItem(item.id)).toMatchObject({
+      ...PENDING,
+      text: "Made up",
+    });
+    expect((await task()).data).toEqual(created);
+  });
+
+  it("service_role sees every row: the same item stays", async () => {
+    const { item } = await namingTaskOf(otherAal2);
+    const { error } = await adminClient()
+      .from("inbox_items")
+      .update(PENDING)
+      .eq("id", item.id);
+    expect(error?.code).toBe(SORTED);
+    expect((await ownerItem(item.id)).result_type).toBe("task");
+  });
+
+  it("the owner's own task cannot be put out of sight", async () => {
+    const { item, created, task } = await namingTaskOf(ownerAal2);
+    const move = await ownerAal2
+      .from("tasks")
+      .update({ user_id: other.id })
+      .eq("id", created.id);
+    expect(move.error?.code).toBe("42501");
+    for (const client of [ownerAal1, otherAal2]) {
+      const { data, error } = await client
+        .from("inbox_items")
+        .update(PENDING)
+        .eq("id", item.id)
+        .select();
+      expect(error).toBeNull();
+      expect(data).toEqual([]);
+    }
+    expect((await ownerItem(item.id)).result_type).toBe("task");
+    expect((await task()).data).toEqual(created);
+  });
+
+  it("the functions touch neither someone else's task nor someone else's item", async () => {
+    const { item, created, task } = await namingTaskOf(otherAal2);
+    for (const client of [ownerAal2, otherAal2]) {
+      const { error } = await client.rpc("return_task_to_inbox", {
+        p_task_id: created.id,
+      });
+      expect(error?.code).toBe(NOT_RETURNABLE);
+    }
+    expect((await task()).data).toEqual(created);
+    expect(await ownerItem(item.id)).toEqual(item);
+  });
+
+  it("fires before set_updated_at, and for every update", () => {
+    expect(
+      localSql(
+        `select tgname, tgenabled from pg_trigger
+         where tgrelid = 'public.inbox_items'::regclass and not tgisinternal order by 1;`,
+      ),
+    ).toEqual(["inbox_items_protect_sorted|O", "inbox_items_set_updated_at|O"]);
+  });
+});
+
+// Runs `body` in a trigger of a table while `run` goes on.
+async function withTrigger<Result>(
+  timing: string,
+  table: string,
+  body: string,
+  run: () => Promise<Result>,
+): Promise<Result> {
+  const remove = `set client_min_messages = warning;
+    drop trigger if exists zz_test on public.${table};
+    drop function if exists public.zz_test();`;
+  localSql(
+    `${remove}
+     create function public.zz_test() returns trigger language plpgsql as $$
+     begin ${body} return coalesce(new, old); end $$;
+     create trigger zz_test ${timing} on public.${table}
+     for each row execute function public.zz_test();`,
+  );
+  try {
+    return await run();
+  } finally {
+    localSql(remove);
+  }
+}
+const SLOW = "perform pg_sleep(0.6);";
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe.each([
+  {
+    name: "return_task_to_inbox",
+    type: "task",
+    table: "tasks",
+    sort: sortings[0].sort,
+    giveBack: (client: DbClient, id: string) =>
+      client.rpc("return_task_to_inbox", { p_task_id: id }),
+    otherWay: (client: DbClient, id: string) =>
+      client.rpc("return_note_to_inbox", { p_note_id: id }),
+    setStatus: (id: string, status: "end" | "open" | "progress") =>
+      ownerAal2
+        .from("tasks")
+        .update({
+          status: (
+            { end: "done", open: "todo", progress: "in_progress" } as const
+          )[status],
+        })
+        .eq("id", id)
+        .select("id"),
+  },
+  {
+    name: "return_note_to_inbox",
+    type: "note",
+    table: "notes",
+    sort: sortings[1].sort,
+    giveBack: (client: DbClient, id: string) =>
+      client.rpc("return_note_to_inbox", { p_note_id: id }),
+    otherWay: (client: DbClient, id: string) =>
+      client.rpc("return_task_to_inbox", { p_task_id: id }),
+    setStatus: (id: string, status: "end" | "open" | "progress") =>
+      ownerAal2
+        .from("notes")
+        .update({
+          status: (
+            { end: "archived", open: "idea", progress: "in_progress" } as const
+          )[status],
+        })
+        .eq("id", id)
+        .select("id"),
+  },
+] as const)("$name", ({ type, table, sort, giveBack, otherWay, setStatus }) => {
+  let elementId: string;
+
+  beforeEach(async () => {
+    const { data, error } = await sort(ownerAal2, itemId, {
+      area: ownerAreaId,
+    });
+    if (error) throw error;
+    elementId = data;
+  });
+
+  // As the owner of the database: what is there, whoever asks.
+  const element = (id = elementId) =>
+    localSql(
+      `select to_jsonb(e) from public.${table} as e where id = '${id}';`,
+    );
+  const everything = async (id = elementId) => ({
+    item: await ownerItem(),
+    element: element(id),
+    created: created(),
+  });
+
+  async function expectRefused(
+    call: () => PromiseLike<{ error: { code: string } | null }>,
+    code: string = NOT_RETURNABLE,
+  ) {
+    const before = await everything();
+    expect((await call()).error?.code).toBe(code);
+    expect(await everything()).toEqual(before);
+  }
+
+  it("deletes the element and reopens the item, nothing else", async () => {
+    const neighbour = await createItem({ text: "Neighbour" });
+    const { data: neighbourId } = await sort(ownerAal2, neighbour.id);
+    const neighbours = async () => [
+      await ownerItem(neighbour.id),
+      element(neighbourId!),
+    ];
+    const before = {
+      item: await ownerItem(),
+      count: created(),
+      neighbours: await neighbours(),
+    };
+    expect((await giveBack(ownerAal2, elementId)).error).toBeNull();
+
+    expect(element()).toEqual([]);
+    expect(created()).toBe(before.count - 1);
+    const after = await ownerItem();
+    expect(after).toEqual({
+      ...before.item,
+      ...PENDING,
+      updated_at: after.updated_at,
+    });
+    expect(await neighbours()).toEqual(before.neighbours);
+  });
+
+  it("takes back what was changed and is in progress", async () => {
+    await setStatus(elementId, "progress").throwOnError();
+    expect((await giveBack(ownerAal2, elementId)).error).toBeNull();
+    expect((await ownerItem()).processed_at).toBeNull();
+  });
+
+  it("refuses what ended, until it is open again", async () => {
+    await setStatus(elementId, "end").throwOnError();
+    await expectRefused(() => giveBack(ownerAal2, elementId));
+    await setStatus(elementId, "open").throwOnError();
+    expect((await giveBack(ownerAal2, elementId)).error).toBeNull();
+  });
+
+  it("refuses what was not born from the Inbox", async () => {
+    const { data } = await ownerAal2
+      .from(table)
+      .insert({ title: "Direct" })
+      .select("id")
+      .single()
+      .throwOnError();
+    const before = await everything(data.id);
+    const { error } = await giveBack(ownerAal2, data.id);
+    expect(error?.code).toBe(NOT_RETURNABLE);
+    expect(await everything(data.id)).toEqual(before);
+  });
+
+  it("refuses an item of the other kind with that id", async () => {
+    const { data } = await ownerAal2
+      .from(table)
+      .insert({ title: "Direct" })
+      .select("id")
+      .single()
+      .throwOnError();
+    const wrong = await createItem({
+      text: "Made up",
+      processed_at: "now",
+      result_type: type === "task" ? "note" : "task",
+      result_id: data.id,
+    });
+    expect((await giveBack(ownerAal2, data.id)).error?.code).toBe(
+      NOT_RETURNABLE,
+    );
+    expect(element(data.id)).toHaveLength(1);
+    expect(await ownerItem(wrong.id)).toEqual(wrong);
+  });
+
+  it("refuses what does not exist, or was deleted by hand", async () => {
+    await expectRefused(() => giveBack(ownerAal2, randomUUID()));
+    await ownerAal2.from(table).delete().eq("id", elementId).throwOnError();
+    await expectRefused(() => giveBack(ownerAal2, elementId));
+    expect((await ownerItem()).result_id).toBe(elementId);
+  });
+
+  it("refuses the second time", async () => {
+    await giveBack(ownerAal2, elementId);
+    await expectRefused(() => giveBack(ownerAal2, elementId));
+  });
+
+  it("refuses the id of the other kind", async () => {
+    await expectRefused(() => otherWay(ownerAal2, elementId));
+  });
+
+  it("refuses another user, the owner with aal1 and anon", async () => {
+    await expectRefused(() => giveBack(otherAal2, elementId));
+    await expectRefused(() => giveBack(ownerAal1, elementId));
+    await expectRefused(
+      () => giveBack(publishableClient(), elementId),
+      "42501",
+    );
+  });
+
+  it("is not for service_role", async () => {
+    await expectRefused(() => giveBack(adminClient(), elementId), "42501");
+  });
+
+  it("two items that name the same element go back together", async () => {
+    const twin = await createItem({
+      text: "Twin",
+      processed_at: "now",
+      result_type: type,
+      result_id: elementId,
+    });
+    expect((await giveBack(ownerAal2, elementId)).error).toBeNull();
+    for (const id of [itemId, twin.id])
+      expect(await ownerItem(id)).toMatchObject(PENDING);
+  });
+
+  it("the item can be sorted again, to another element", async () => {
+    await giveBack(ownerAal2, elementId);
+    const { data, error } = await sort(ownerAal2, itemId);
+    expect(error).toBeNull();
+    expect(data).not.toBe(elementId);
+    expect(await ownerItem()).toMatchObject({
+      text: "Owner item",
+      result_type: type,
+      result_id: data,
+    });
+  });
+
+  it("changes nothing if the item cannot be reopened", async () => {
+    await withTrigger(
+      "before update",
+      "inbox_items",
+      // Proof that the deletion has happened: this runs as the caller, in its transaction.
+      `if exists (select 1 from public.${table} where id = old.result_id) then
+           raise exception 'too early';
+         end if;
+         raise exception 'no' using errcode = 'PT418';`,
+      () => expectRefused(() => giveBack(ownerAal2, elementId), "PT418"),
+    );
+    expect((await giveBack(ownerAal2, elementId)).error).toBeNull();
+  });
+
+  it("changes nothing if the deletion fails", async () => {
+    await withTrigger(
+      "before delete",
+      table,
+      "raise exception 'no' using errcode = 'PT418';",
+      () => expectRefused(() => giveBack(ownerAal2, elementId), "PT418"),
+    );
+  });
+
+  // As a narrower delete policy would do: no error, zero rows. The trigger is the safety net.
+  it("changes nothing if the deletion removes no row", async () => {
+    await withTrigger("before delete", table, "return null;", () =>
+      expectRefused(() => giveBack(ownerAal2, elementId), SORTED),
+    );
+  });
+
+  describe("together with", () => {
+    const isBack = async () => {
+      expect(element()).toEqual([]);
+      expect(await ownerItem()).toMatchObject(PENDING);
+    };
+
+    it("itself: one succeeds", async () => {
+      const results = await withTrigger("before delete", table, SLOW, () =>
+        Promise.all(
+          Array.from({ length: 6 }, () => giveBack(ownerAal2, elementId)),
+        ),
+      );
+      expect(results.map(({ error }) => error?.code ?? "ok").sort()).toEqual([
+        ...Array(5).fill(NOT_RETURNABLE),
+        "ok",
+      ]);
+      await isBack();
+    });
+
+    // The trigger makes the first hold its lock: the second arrives meanwhile, and has to wait.
+    it("the end of the element, which came first: refused", async () => {
+      const [ended, returned] = await withTrigger(
+        "before update",
+        table,
+        SLOW,
+        async () => {
+          const first = setStatus(elementId, "end").then((result) => result);
+          await pause(200);
+          return Promise.all([first, giveBack(ownerAal2, elementId)]);
+        },
+      );
+      expect(ended.data).toEqual([{ id: elementId }]);
+      expect(returned.error?.code).toBe(NOT_RETURNABLE);
+      expect(element()).toHaveLength(1);
+      expect((await ownerItem()).result_id).toBe(elementId);
+    });
+
+    it("the end of the element, which came second: it finds nothing", async () => {
+      const [returned, ended] = await withTrigger(
+        "before delete",
+        table,
+        SLOW,
+        async () => {
+          const first = giveBack(ownerAal2, elementId).then((r) => r);
+          await pause(200);
+          return Promise.all([first, setStatus(elementId, "end")]);
+        },
+      );
+      expect(returned.error).toBeNull();
+      expect(ended.error).toBeNull();
+      expect(ended.data).toEqual([]);
+      await isBack();
+    });
+
+    it("a deletion by hand, which came first: refused, the item stays sorted", async () => {
+      const [deleted, returned] = await withTrigger(
+        "before delete",
+        table,
+        SLOW,
+        async () => {
+          const first = ownerAal2
+            .from(table)
+            .delete()
+            .eq("id", elementId)
+            .then((result) => result);
+          await pause(200);
+          return Promise.all([first, giveBack(ownerAal2, elementId)]);
+        },
+      );
+      expect(deleted.error).toBeNull();
+      expect(returned.error?.code).toBe(NOT_RETURNABLE);
+      expect((await ownerItem()).result_id).toBe(elementId);
+    });
+
+    it("a new sorting of the same item, before it is over: refused", async () => {
+      const [returned, sortedAgain] = await withTrigger(
+        "before delete",
+        table,
+        SLOW,
+        async () => {
+          const first = giveBack(ownerAal2, elementId).then((r) => r);
+          await pause(200);
+          // Not to be sorted yet, as far as this one can see.
+          return Promise.all([first, sort(ownerAal2, itemId)]);
+        },
+      );
+      expect(returned.error).toBeNull();
+      expect(sortedAgain.error?.code).toBe(NOT_PENDING);
+      await isBack();
+    });
+
+    it("a reopening by hand while the deletion is not over: refused", async () => {
+      const [deleted, reopened] = await withTrigger(
+        "before delete",
+        table,
+        SLOW,
+        async () => {
+          const first = ownerAal2
+            .from(table)
+            .delete()
+            .eq("id", elementId)
+            .then((result) => result);
+          await pause(200);
+          return Promise.all([
+            first,
+            ownerAal2.from("inbox_items").update(PENDING).eq("id", itemId),
+          ]);
+        },
+      );
+      expect(deleted.error).toBeNull();
+      expect(reopened.error?.code).toBe(SORTED);
+    });
+
+    it("everything at once: no deadlock, and the two sides always agree", async () => {
+      for (let round = 0; round < 8; round++) {
+        const { id } = await createItem({ text: "Contended" });
+        const { data: current } = await sort(ownerAal2, id);
+        const results = await Promise.all([
+          giveBack(ownerAal2, current!),
+          setStatus(current!, "end"),
+          sort(ownerAal2, id),
+          ownerAal2.from("inbox_items").update(PENDING).eq("id", id),
+          giveBack(ownerAal2, current!),
+          sort(ownerAal2, id),
+          setStatus(current!, "progress"),
+        ]);
+        // 40P01 would be a deadlock.
+        for (const { error } of results)
+          expect([undefined, "PT409"]).toContain(error?.code);
+        const item = await ownerItem(id);
+        if (item.result_id === null) expect(element(current!)).toEqual([]);
+        else expect(element(item.result_id)).toHaveLength(1);
+      }
+    });
   });
 });
 

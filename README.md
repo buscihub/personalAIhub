@@ -62,7 +62,7 @@ migrazioni e cancella tutti i dati locali: dopo, ricrea l'utente e rilancia il c
 | `npm run build` | build di produzione |
 | `npm run check` | lint, typecheck, formattazione e test: deve essere verde a ogni modifica |
 | `npm run test:db` | test sul database locale (richiede `supabase start`; non fa parte di `check`) |
-| `npm run test:e2e` | test Playwright di login, secondo fattore, navigazione, task, note, Inbox, Oggi, menu "Altro", Collegamenti e Aree contro lo stack locale (richiede `supabase start` e, una volta, `npx playwright install chromium`; non fa parte di `check`) |
+| `npm run test:e2e` | test Playwright di login, secondo fattore, navigazione, task, note, Inbox, Oggi, menu "Altro", Collegamenti, Aree e ritorno in Inbox contro lo stack locale (richiede `supabase start` e, una volta, `npx playwright install chromium`; non fa parte di `check`) |
 | `npm run db:types` | rigenera `lib/db/database.types.ts` dallo stack locale |
 | `npm run format` | formatta il codice con Prettier |
 

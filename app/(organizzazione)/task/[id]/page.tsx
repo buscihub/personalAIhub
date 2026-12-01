@@ -8,7 +8,9 @@ import { listAreas, selectableAreas } from "@/lib/core/areas";
 import { idSchema } from "@/lib/core/form-schema";
 import { TASKS_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
+import { isFromInbox } from "@/lib/modules/organizzazione/inbox/repository";
 import { getTask } from "@/lib/modules/organizzazione/tasks/repository";
+import { returnTaskToInboxAction } from "../../inbox/actions";
 import { deleteTaskAction } from "../actions";
 import { EditTaskForm } from "./edit-task-form";
 
@@ -38,13 +40,27 @@ async function EditTask({ params }: Pick<PageProps<"/task/[id]">, "params">) {
   );
   if (!taskId.success) notFound();
 
-  const [task, areas] = await Promise.all([getTask(taskId.data), listAreas()]);
+  const [task, areas, fromInbox] = await Promise.all([
+    getTask(taskId.data),
+    listAreas(),
+    isFromInbox("task", taskId.data),
+  ]);
   if (!task) notFound();
 
   return (
     <>
       <EditTaskForm task={task} areas={selectableAreas(areas, task.area_id)} />
-      <div className="mt-4 border-t border-border pt-6">
+      <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-6">
+        {fromInbox && task.status !== "done" && (
+          <ConfirmDialog
+            triggerLabel="Riporta in Inbox"
+            title="Riportare in Inbox?"
+            description={`Il task «${task.title}» e le modifiche che hai fatto vengono eliminati: non si può annullare. In Inbox torna la voce da cui è nato, con il suo testo.`}
+            confirmLabel="Elimina e riporta"
+            fields={{ id: task.id }}
+            action={returnTaskToInboxAction}
+          />
+        )}
         <ConfirmDialog
           triggerLabel="Elimina"
           title="Eliminare il task?"

@@ -12,8 +12,10 @@ import { listAreas } from "@/lib/core/areas";
 import { idSchema } from "@/lib/core/form-schema";
 import { NOTES_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
+import { isFromInbox } from "@/lib/modules/organizzazione/inbox/repository";
 import { getNote } from "@/lib/modules/organizzazione/notes/repository";
 import { STATUS_LABELS } from "@/lib/modules/organizzazione/notes/values";
+import { returnNoteToInboxAction } from "../../inbox/actions";
 import { archiveNoteAction, deleteNoteAction } from "../actions";
 
 // Fixed title: the one of the note is personal, and the metadata would need its own session check.
@@ -43,7 +45,11 @@ async function NoteDetail({ params }: Pick<PageProps<"/note/[id]">, "params">) {
   );
   if (!noteId.success) notFound();
 
-  const [note, areas] = await Promise.all([getNote(noteId.data), listAreas()]);
+  const [note, areas, fromInbox] = await Promise.all([
+    getNote(noteId.data),
+    listAreas(),
+    isFromInbox("note", noteId.data),
+  ]);
   if (!note) notFound();
   const area = areas.find(({ id }) => id === note.area_id);
 
@@ -85,6 +91,16 @@ async function NoteDetail({ params }: Pick<PageProps<"/note/[id]">, "params">) {
               Archivia
             </Button>
           </form>
+        )}
+        {fromInbox && note.status !== "archived" && (
+          <ConfirmDialog
+            triggerLabel="Riporta in Inbox"
+            title="Riportare in Inbox?"
+            description={`La nota «${note.title}» e le modifiche che hai fatto vengono eliminate: non si può annullare. In Inbox torna la voce da cui è nata, con il suo testo.`}
+            confirmLabel="Elimina e riporta"
+            fields={{ id: note.id }}
+            action={returnNoteToInboxAction}
+          />
         )}
         <ConfirmDialog
           triggerLabel="Elimina"

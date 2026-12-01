@@ -33,6 +33,8 @@ const repository = {
   discardItem: vi.fn(),
   restoreItem: vi.fn(),
   deleteDiscardedItem: vi.fn(),
+  returnTaskToInbox: vi.fn(),
+  returnNoteToInbox: vi.fn(),
 };
 vi.mock("@/lib/modules/organizzazione/inbox/repository", () => repository);
 
@@ -72,12 +74,18 @@ const requests = {
   discardItemAction: formData({ id: ID }),
   restoreItemAction: formData({ id: ID }),
   deleteItemAction: formData({ id: ID }),
+  returnTaskToInboxAction: formData({ id: ID }),
+  returnNoteToInboxAction: formData({ id: ID }),
 };
 const names = Object.keys(requests) as (keyof typeof requests)[];
-const backTo = (name: keyof typeof requests) =>
-  name === "restoreItemAction" || name === "deleteItemAction"
-    ? "%2Finbox%2Fscartate"
-    : "%2Finbox";
+// Where it is not the Inbox.
+const pages: Partial<Record<keyof typeof requests, string>> = {
+  restoreItemAction: "%2Finbox%2Fscartate",
+  deleteItemAction: "%2Finbox%2Fscartate",
+  returnTaskToInboxAction: "%2Ftask",
+  returnNoteToInboxAction: "%2Fnote",
+};
+const backTo = (name: keyof typeof requests) => pages[name] ?? "%2Finbox";
 
 const expectNoWork = () => {
   for (const method of Object.values(repository))
@@ -93,6 +101,8 @@ beforeEach(() => {
   repository.sortItemToTask.mockResolvedValue({ ok: true, id: NEW_ID });
   repository.sortItemToNote.mockResolvedValue({ ok: true, id: NEW_ID });
   repository.deleteDiscardedItem.mockResolvedValue(true);
+  repository.returnTaskToInbox.mockResolvedValue(true);
+  repository.returnNoteToInbox.mockResolvedValue(true);
 });
 
 describe.each(names)("%s", (name) => {
@@ -281,5 +291,43 @@ describe("deleteItemAction", () => {
       (await actions.deleteItemAction(requests.deleteItemAction)).error,
     ).toMatch(/non è più tra le scartate/);
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ["returnTaskToInboxAction", repository.returnTaskToInbox],
+  ["returnNoteToInboxAction", repository.returnNoteToInbox],
+] as const)("%s", (name, method) => {
+  it("takes it back, then replaces the page with the Inbox", async () => {
+    expect(await redirectTarget(() => actions[name](requests[name]))).toBe(
+      "/inbox",
+    );
+    expect(method).toHaveBeenCalledExactlyOnceWith(ID);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(redirect).toHaveBeenCalledWith("/inbox", "replace");
+  });
+
+  it("says that it cannot go back, and stays", async () => {
+    method.mockResolvedValue(false);
+    const { error } = await actions[name](requests[name]);
+    expect(error).toMatch(/non si può riportare in Inbox/);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it.each<Record<string, string>>([{}, { id: "" }, { id: "1" }])(
+    "refuses an id that is not one: %j",
+    async (fields) => {
+      const { error } = await actions[name](formData(fields));
+      expect(error).toMatch(/non si può riportare in Inbox/);
+      expectNoWork();
+    },
+  );
+
+  // Not "done": the dialog stays open with a generic message.
+  it("lets a database failure through", async () => {
+    method.mockRejectedValue(new Error("down"));
+    await expect(actions[name](requests[name])).rejects.toThrow("down");
+    expect(redirect).not.toHaveBeenCalled();
   });
 });

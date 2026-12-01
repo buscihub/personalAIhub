@@ -209,6 +209,8 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      return_note_to_inbox: { Args: { p_note_id: string }; Returns: undefined };
+      return_task_to_inbox: { Args: { p_task_id: string }; Returns: undefined };
       sort_inbox_item_to_note: {
         Args: {
           p_area_id?: string;

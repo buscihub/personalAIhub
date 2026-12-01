@@ -49,6 +49,10 @@ tra task e nota: si riporta in Inbox e si smista di nuovo.
 - Una delete vietata dalla policy non dà errore: cancella zero righe. `service_role` e l'editor SQL saltano la RLS, ma
   non il trigger.
 - Da un task o una nota già eliminati non si torna in Inbox dall'app (manca una vista "Smistate").
+- Il trigger riguarda le modifiche, non le cancellazioni: `service_role` e il proprietario della tabella possono ancora
+  eliminare una voce smistata.
+- Limiti accettati per richieste scritte a mano: due voci che indicano lo stesso elemento tornano entrambe in Inbox; un
+  task ricreato con lo stesso id nell'istante della riapertura può convivere con la voce riaperta.
 - Il vincolo ammette già `event` (§3.3), usato dalla fase 3.
 - Una nuova destinazione (eventi, fase 3) richiede una nuova coppia di funzioni e l'aggiornamento del trigger, quindi una
   migrazione. Fino ad allora una voce smistata in `event` non si può riportare in Inbox.

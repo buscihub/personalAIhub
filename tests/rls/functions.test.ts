@@ -6,11 +6,18 @@ import { localSql } from "@/tests/helpers/local-sql";
 // without the revokes in the migrations these tests fail.
 
 // Task 1.1: the trigger functions are not part of the API.
-const TRIGGERS = ["set_updated_at()", "set_task_completed_at()"];
-// Task 1.4 (ADR-0011): the sorting of the Inbox, for a signed-in user only.
+const TRIGGERS = [
+  "set_updated_at()",
+  "set_task_completed_at()",
+  // Task 1.9.
+  "protect_sorted_inbox_item()",
+];
+// Tasks 1.4 and 1.9 (ADR-0011): the sorting of the Inbox and its undo, for a signed-in user only.
 const SORTING = [
   "sort_inbox_item_to_task(uuid, text, text, public.task_priority, date, uuid)",
   "sort_inbox_item_to_note(uuid, text, text, text, uuid)",
+  "return_task_to_inbox(uuid)",
+  "return_note_to_inbox(uuid)",
 ];
 
 const canExecute = (role: string, signature: string) =>

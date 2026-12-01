@@ -20,7 +20,7 @@ import {
   type DbClient,
 } from "@/tests/helpers/users";
 
-// Task 1.4: the repository of the Inbox against the local database. The client of the request
+// Tasks 1.4 and 1.9: the repository of the Inbox against the local database. The client of the request
 // (cookies) is replaced by one signed in here: RLS, triggers and functions are the real ones.
 
 let session: DbClient;
@@ -34,9 +34,12 @@ const {
   deleteDiscardedItem,
   discardItem,
   getPendingItem,
+  isFromInbox,
   listDiscardedItems,
   listPendingItems,
   restoreItem,
+  returnNoteToInbox,
+  returnTaskToInbox,
   sortItemToNote,
   sortItemToTask,
   updateItemText,
@@ -575,6 +578,106 @@ describe("sorting", () => {
     expect(await pending()).toEqual(["Latte"]);
   });
 });
+
+// A new item, sorted: the id of what it became.
+async function sorted(type: "task" | "note", text = "Latte") {
+  const id = await capture(text);
+  const result =
+    type === "task"
+      ? await sortItemToTask(id, task())
+      : await sortItemToNote(id, note());
+  if (!result.ok) throw new Error(result.reason);
+  return { id, resultId: result.id };
+}
+
+describe.each([
+  {
+    type: "task",
+    table: "tasks",
+    giveBack: returnTaskToInbox,
+    otherWay: returnNoteToInbox,
+    end: () => owner.from("tasks").update({ status: "done" }),
+    createDirectly: () =>
+      owner.from("tasks").insert({ title: "Diretto" }).select("id").single(),
+  },
+  {
+    type: "note",
+    table: "notes",
+    giveBack: returnNoteToInbox,
+    otherWay: returnTaskToInbox,
+    end: () => owner.from("notes").update({ status: "archived" }),
+    createDirectly: () =>
+      owner.from("notes").insert({ title: "Diretta" }).select("id").single(),
+  },
+] as const)(
+  "back to the Inbox: $type",
+  ({ type, table, giveBack, otherWay, end, createDirectly }) => {
+    it("knows what was born from an item", async () => {
+      const { resultId } = await sorted(type);
+      expect(await isFromInbox(type, resultId)).toBe(true);
+      expect(
+        await isFromInbox(type === "task" ? "note" : "task", resultId),
+      ).toBe(false);
+      const { data } = await createDirectly();
+      expect(await isFromInbox(type, data!.id)).toBe(false);
+      expect(await isFromInbox(type, NO_ONE)).toBe(false);
+    });
+
+    it("deletes it and brings the item back with its text, once", async () => {
+      const { id, resultId } = await sorted(type, "Latte\ne pane");
+      expect(await giveBack(resultId)).toBe(true);
+      expect(await count(table)).toBe(0);
+      expect(await getPendingItem(id)).toMatchObject({ text: "Latte\ne pane" });
+      expect(await isFromInbox(type, resultId)).toBe(false);
+      expect(await giveBack(resultId)).toBe(false);
+    });
+
+    it("can be sorted again, also the other way, and come back again", async () => {
+      const { id, resultId } = await sorted(type);
+      await giveBack(resultId);
+      const again =
+        type === "task"
+          ? await sortItemToNote(id, note())
+          : await sortItemToTask(id, task());
+      if (!again.ok) throw new Error(again.reason);
+      expect(again.id).not.toBe(resultId);
+      expect(await otherWay(again.id)).toBe(true);
+      expect(await pending()).toEqual(["Latte"]);
+      expect([await count("tasks"), await count("notes")]).toEqual([0, 0]);
+    });
+
+    it("refuses what ended, and what was not born from an item", async () => {
+      const { resultId } = await sorted(type);
+      await end().eq("id", resultId).throwOnError();
+      const { data } = await createDirectly();
+      for (const id of [resultId, data!.id, NO_ONE])
+        expect(await giveBack(id)).toBe(false);
+      expect(await otherWay(resultId)).toBe(false);
+      expect(await count(table)).toBe(2);
+      expect(await pending()).toEqual([]);
+    });
+
+    it.each([["another user"], ["the owner without the second factor (aal1)"]])(
+      "nothing for %s",
+      async (who) => {
+        const { resultId } = await sorted(type);
+        const before = await allItems();
+        session = who === "another user" ? other : ownerAal1;
+        expect(await isFromInbox(type, resultId)).toBe(false);
+        expect(await giveBack(resultId)).toBe(false);
+        session = owner;
+        expect(await count(table)).toBe(1);
+        expect(await allItems()).toEqual(before);
+      },
+    );
+
+    it("throws what is not a refusal", async () => {
+      await expect(giveBack("not an id")).rejects.toThrow(
+        /^\[db\] inbox\.return failed \(22P02\)$/,
+      );
+    });
+  },
+);
 
 describe("other sessions", () => {
   it.each([["another user"], ["the owner without the second factor (aal1)"]])(

@@ -394,7 +394,7 @@ verificato.
 - [x] 1.6 Pagina protetta "Collegamenti", raggiungibile dalla navigazione: link alle pagine Notion di Allenamento e Programmi alimentari (`NOTION_TRAINING_URL`, `NOTION_NUTRITION_URL`)
 - [x] 1.7 Gestione aree: crea, modifica, riordina, archivia, ripristina; emoji suggerita dal nome (parole chiave, senza IA) e colore non usato da altre aree attive
 - [x] 1.8 Design, **subito dopo 1.1**: mockup in un file locale (dati inventati), scelta di una direzione, token in `app/globals.css`, tavolozza e colori delle 7 aree, componenti base, ADR
-- [ ] 1.9 "Riporta in Inbox" dal task o dalla nota nati da una voce (non completati né archiviati), con conferma: trigger sulle voci smistate e funzioni transazionali
+- [x] 1.9 "Riporta in Inbox" dal task o dalla nota nati da una voce (non completati né archiviati), con conferma: trigger sulle voci smistate e funzioni transazionali
 - **Ordine:** 1.1 → 1.8 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.9.
 - **Uscita:** una giornata intera gestita solo dall'app (cattura, smistamento manuale, completamento).
 

@@ -7,11 +7,19 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-02 — 1.9 Riporta in Inbox
+
+- `supabase/migrations/20261201143756_inbox_items.sql` (migrazione Inbox non ancora applicata nel cloud, quindi modificata sul posto): trigger che protegge le voci smistate, funzioni `return_task_to_inbox` e `return_note_to_inbox`, nuovo indice. `lib/db/database.types.ts` rigenerato.
+- `lib/modules/organizzazione/inbox/repository.ts` e `app/(organizzazione)/inbox/` (`actions.ts`, `messages.ts`): azione di ritorno in Inbox con i relativi messaggi.
+- Pagine `task/[id]` e `note/[id]`: pulsante "Riporta in Inbox" con conferma (`components/ui/confirm-dialog.tsx` adattato), non mostrato per task completati e note archiviate.
+- ADR-0011 aggiornato con i limiti aggiunti dal coordinatore.
+- Test: nuovo `tests/e2e/back-to-inbox.spec.ts`; estesi `tests/app/inbox-actions.test.ts`, `tests/db/inbox-repository.test.ts`, `tests/rls/functions.test.ts`, `tests/rls/inbox-items.test.ts`. Verificati: `npm run check` 927 test, `test:db` 647, build, E2E 103. Non verificati Safari, Firefox, iPhone.
+
 ## 2026-12-01 — Correzioni di fine fase 1
 
 - Il testo scritto prima dell'idratazione non viene più perso nelle textarea: corretti `components/ui/field.tsx` (Field) e `components/forms/edit-form.tsx` (`autoComplete` off in EditForm). Era il difetto segnalato nella voce 1.7.
-- `supabase/migrations/20261201143756_inbox_items.sql`: la policy di delete su `inbox_items` vale solo per le voci scartate (migrazione Inbox non ancora applicata nel cloud, quindi modificata sul posto); adattati `lib/modules/organizzazione/inbox/repository.ts` e `draft.ts`.
-- Cattura Inbox (`app/(organizzazione)/inbox/capture-form.tsx`): i ritentativi non sovrascrivono la voce già creata; l'id è derivato (§3.3).
+- `supabase/migrations/20261201143756_inbox_items.sql`: la policy di delete su `inbox_items` vale solo per le voci scartate (migrazione Inbox non ancora applicata nel cloud, quindi modificata sul posto).
+- Cattura Inbox (`captureItem` in `lib/modules/organizzazione/inbox/repository.ts`): i ritentativi non sovrascrivono la voce già creata; l'id è derivato (§3.3).
 - Test: nuovo `tests/e2e/early-typing.spec.ts`; estesi `tests/components/ui.test.ts`, `tests/db/inbox-repository.test.ts`, `tests/rls/inbox-items.test.ts`, `tests/e2e/inbox.spec.ts`, `tests/e2e/helpers/pages.ts`. Verificati: `npm run check` 909 test, `test:db` 305, build, E2E 94. Non verificati Safari, Firefox, iPhone.
 
 ## 2026-12-01 — 1.7 Gestione aree

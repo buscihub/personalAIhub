@@ -6,13 +6,20 @@ import type { FormState } from "@/components/forms/form-state";
 import { AREA_REFUSAL_MESSAGES } from "@/components/forms/messages";
 import type { ConfirmResult } from "@/components/ui/confirm-dialog";
 import { fieldErrors, idSchema } from "@/lib/core/form-schema";
-import { DISCARDED_PATH, INBOX_PATH } from "@/lib/core/routes";
+import {
+  DISCARDED_PATH,
+  INBOX_PATH,
+  NOTES_PATH,
+  TASKS_PATH,
+} from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
 import {
   captureItem,
   deleteDiscardedItem,
   discardItem,
   restoreItem,
+  returnNoteToInbox,
+  returnTaskToInbox,
   sortItemToNote,
   sortItemToTask,
   updateItemText,
@@ -31,7 +38,12 @@ import {
   newTaskSchema,
   type NewTask,
 } from "@/lib/modules/organizzazione/tasks/schema";
-import { NOT_DISCARDED_MESSAGE, NOT_PENDING_MESSAGE } from "./messages";
+import {
+  NOTE_NOT_RETURNABLE_MESSAGE,
+  NOT_DISCARDED_MESSAGE,
+  NOT_PENDING_MESSAGE,
+  TASK_NOT_RETURNABLE_MESSAGE,
+} from "./messages";
 
 // Each action is a public endpoint: session, then validation, then repository, then refresh()
 // (see the actions of the tasks).
@@ -136,4 +148,33 @@ export async function deleteItemAction(
   }
   refresh();
   return { error: null };
+}
+
+// From the page of the task, behind the confirmation dialog. The id is the one of the task.
+export async function returnTaskToInboxAction(
+  formData: FormData,
+): Promise<ConfirmResult> {
+  await requireAal2(TASKS_PATH);
+
+  const id = idSchema.safeParse(formData.get("id"));
+  if (!id.success || !(await returnTaskToInbox(id.data))) {
+    return { error: TASK_NOT_RETURNABLE_MESSAGE };
+  }
+  refresh();
+  // replace: "back" must not lead to the page of a task that is gone.
+  redirect(INBOX_PATH, RedirectType.replace);
+}
+
+// From the page of the note, behind the confirmation dialog. The id is the one of the note.
+export async function returnNoteToInboxAction(
+  formData: FormData,
+): Promise<ConfirmResult> {
+  await requireAal2(NOTES_PATH);
+
+  const id = idSchema.safeParse(formData.get("id"));
+  if (!id.success || !(await returnNoteToInbox(id.data))) {
+    return { error: NOTE_NOT_RETURNABLE_MESSAGE };
+  }
+  refresh();
+  redirect(INBOX_PATH, RedirectType.replace);
 }

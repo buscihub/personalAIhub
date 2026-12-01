@@ -1,4 +1,5 @@
--- Task 1.4: inbox_items and the sorting functions (design doc §3.3, §3.4, ADR-0011).
+-- Tasks 1.4 and 1.9: inbox_items, the sorting functions and their undo (design doc §3.3, §3.4,
+-- ADR-0011).
 
 -- ---------------------------------------------------------------------------
 -- Table
@@ -37,12 +38,78 @@ create table public.inbox_items (
 create index inbox_items_user_id_processed_at_created_at_idx
   on public.inbox_items (user_id, processed_at, created_at);
 
+-- From a task or a note to the item it came from. Sorted items are never deleted: they only grow.
+create index inbox_items_user_id_result_id_idx
+  on public.inbox_items (user_id, result_id)
+  where result_id is not null;
+
 -- ---------------------------------------------------------------------------
--- Trigger: the function of areas_tasks.
+-- Triggers: the function of areas_tasks, and the history of what was sorted.
 -- ---------------------------------------------------------------------------
 create trigger inbox_items_set_updated_at
 before update on public.inbox_items
 for each row execute function public.set_updated_at();
+
+-- A sorted item does not change, whoever writes it (service_role skips RLS, not triggers). The one
+-- way out is back to be sorted, when its task or note is no longer there.
+--
+-- security invoker: the caller's RLS decides which tasks and notes are seen here. It cannot hide the
+-- one that matters: whoever may update the item is its owner with aal2, and the policies of tasks
+-- and notes show such a session all of its rows (and user_id cannot change, so a row cannot be put
+-- out of sight); service_role and the table owner see every row. What stays hidden is a row of
+-- someone else, named by a made-up result_id: it counts as missing, and only the caller's own item
+-- is reopened. As definer the answer would tell whether that row exists.
+--
+-- Volatile (the default), so that the select sees what this same transaction has just deleted.
+create function public.protect_sorted_inbox_item()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  -- The only row allowed: the old one, to be sorted again. Whole rows are compared, so a column
+  -- added one day is covered too.
+  v_reopened public.inbox_items := old;
+begin
+  v_reopened.processed_at := null;
+  v_reopened.result_type := null;
+  v_reopened.result_id := null;
+  -- Left out of the comparison: the result does not depend on which trigger runs first.
+  v_reopened.updated_at := new.updated_at;
+
+  if new is distinct from v_reopened
+    -- Only these two go back. Events have no table yet (phase 3): what cannot be checked stays.
+    or not (
+      (
+        old.result_type = 'task'
+        and not exists (select 1 from public.tasks as t where t.id = old.result_id)
+      )
+      or (
+        old.result_type = 'note'
+        and not exists (select 1 from public.notes as n where n.id = old.result_id)
+      )
+    )
+  then
+    raise exception 'a sorted inbox item cannot be changed' using errcode = 'PT409';
+  end if;
+  return new;
+end;
+$$;
+
+-- Nobody calls it directly: firing a trigger does not need execute on its function.
+revoke all on function public.protect_sorted_inbox_item()
+  from public, anon, authenticated, service_role;
+
+-- The condition is on the old row: sorting, discarding and restoring start from another state and
+-- do not come here. To be sorted is null, and "null <> ..." is not true. Any other type is sorted,
+-- one that does not exist yet included.
+-- Before triggers run by name: this one, then set_updated_at, which only writes updated_at.
+create trigger inbox_items_protect_sorted
+before update on public.inbox_items
+for each row
+when (old.result_type <> 'discarded')
+execute function public.protect_sorted_inbox_item();
 
 -- ---------------------------------------------------------------------------
 -- Grants. Start from nothing (Supabase's default privileges give everything to anon and
@@ -177,3 +244,90 @@ grant execute on function public.sort_inbox_item_to_task(
 ) to authenticated;
 grant execute on function public.sort_inbox_item_to_note(uuid, text, text, text, uuid)
   to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- "Back to the Inbox", one function per kind (ADR-0011): the task or the note is deleted and its
+-- item is to be sorted again, with its own text. One transaction, security invoker: as above.
+--
+-- The locks, always in this order: the task or note, then the item.
+-- - The first makes a concurrent "done", deletion or second call wait, or waits for it and then
+--   checks the row again as it is now: what was completed meanwhile is refused, not deleted.
+-- - No deadlock with the sorting, which locks the item first: the row it adds is new, nobody else
+--   can have a lock on it. The trigger above takes no lock on tasks and notes.
+--
+-- PT409 again, one error for a task completed (a note archived), missing, not born from the Inbox,
+-- of someone else, or seen from aal1.
+--
+-- If the delete removed nothing (a narrower policy, one day) the trigger would refuse the update
+-- and undo everything. Two items can name the same task only if one was written by hand: they both
+-- go back, since neither has its task any more.
+-- ---------------------------------------------------------------------------
+create function public.return_task_to_inbox(p_task_id uuid)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  perform 1
+  from public.tasks as t
+  where t.id = p_task_id and t.status <> 'done'
+  for update;
+  if not found then
+    raise exception 'task cannot go back to the inbox' using errcode = 'PT409';
+  end if;
+
+  perform 1
+  from public.inbox_items as i
+  where i.result_type = 'task' and i.result_id = p_task_id
+  for update;
+  if not found then
+    raise exception 'task cannot go back to the inbox' using errcode = 'PT409';
+  end if;
+
+  delete from public.tasks where id = p_task_id;
+
+  update public.inbox_items
+  set processed_at = null, result_type = null, result_id = null
+  where result_type = 'task' and result_id = p_task_id;
+end;
+$$;
+
+create function public.return_note_to_inbox(p_note_id uuid)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  perform 1
+  from public.notes as n
+  where n.id = p_note_id and n.status <> 'archived'
+  for update;
+  if not found then
+    raise exception 'note cannot go back to the inbox' using errcode = 'PT409';
+  end if;
+
+  perform 1
+  from public.inbox_items as i
+  where i.result_type = 'note' and i.result_id = p_note_id
+  for update;
+  if not found then
+    raise exception 'note cannot go back to the inbox' using errcode = 'PT409';
+  end if;
+
+  delete from public.notes where id = p_note_id;
+
+  update public.inbox_items
+  set processed_at = null, result_type = null, result_id = null
+  where result_type = 'note' and result_id = p_note_id;
+end;
+$$;
+
+revoke all on function public.return_task_to_inbox(uuid)
+  from public, anon, authenticated, service_role;
+revoke all on function public.return_note_to_inbox(uuid)
+  from public, anon, authenticated, service_role;
+
+grant execute on function public.return_task_to_inbox(uuid) to authenticated;
+grant execute on function public.return_note_to_inbox(uuid) to authenticated;

@@ -76,7 +76,9 @@ export function ConfirmDialog({
           <h2 id={`${id}-title`} className="text-lg font-semibold">
             {title}
           </h2>
-          <p id={`${id}-description`}>{description}</p>
+          <p id={`${id}-description`} className="wrap-break-word">
+            {description}
+          </p>
           <FormMessage message={error} tone="error" />
           {/* "Annulla" first: showModal() focuses the first control, and Enter must not delete. */}
           <div className="mt-2 flex flex-wrap justify-end gap-2">

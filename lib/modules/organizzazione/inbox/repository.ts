@@ -194,8 +194,9 @@ export type SortResult =
   // not_pending: already sorted or discarded, or gone. Nothing was created.
   | { ok: false; reason: AreaRefusal | "not_pending" };
 
-// The error of the sorting functions (migration inbox_items).
-const NOT_PENDING = "PT409";
+// The error of the functions of the migration inbox_items: for the sorting, the item is not to be
+// sorted; for the way back, the task or the note cannot go back.
+const CONFLICT = "PT409";
 
 // One call, one transaction (ADR-0011): the task and the mark on the item, or nothing.
 export async function sortItemToTask(
@@ -235,8 +236,49 @@ export async function sortItemToNote(
 }
 
 function sortRefusal(error: PostgrestError): SortResult {
-  if (error.code === NOT_PENDING) return { ok: false, reason: "not_pending" };
+  if (error.code === CONFLICT) return { ok: false, reason: "not_pending" };
   if (error.code === FOREIGN_KEY_VIOLATION)
     return { ok: false, reason: "unknown_area" };
   throw databaseFailure("inbox.sort", error);
+}
+
+// Whether a task or a note was born from an item.
+export async function isFromInbox(
+  type: "task" | "note",
+  id: string,
+): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("inbox_items")
+    .select("id")
+    .eq("result_type", type)
+    .eq("result_id", id)
+    .limit(1);
+  if (error) throw databaseFailure("inbox.isFromInbox", error);
+  return data.length > 0;
+}
+
+// The undo of the sorting, one call, one transaction (ADR-0011): the task is deleted and its item is
+// to be sorted again, or nothing. False if it is completed, gone, or not born from an item.
+export async function returnTaskToInbox(id: string): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("return_task_to_inbox", {
+    p_task_id: id,
+  });
+  return isReturned(error);
+}
+
+// The same for a note. False if it is archived, gone, or not born from an item.
+export async function returnNoteToInbox(id: string): Promise<boolean> {
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc("return_note_to_inbox", {
+    p_note_id: id,
+  });
+  return isReturned(error);
+}
+
+function isReturned(error: PostgrestError | null): boolean {
+  if (error?.code === CONFLICT) return false;
+  if (error) throw databaseFailure("inbox.return", error);
+  return true;
 }
