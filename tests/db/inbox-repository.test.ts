@@ -49,6 +49,7 @@ let owner: DbClient;
 let ownerAal1: DbClient;
 let other: DbClient;
 let studio: string;
+let archivedArea: string;
 let otherArea: string;
 
 async function createArea(client: DbClient, name: string) {
@@ -67,6 +68,12 @@ beforeAll(async () => {
   ownerAal1 = await signedInClient(user);
   other = (await enrollTotp(await createTestUser(OTHER))).client;
   studio = await createArea(owner, "Studio");
+  archivedArea = await createArea(owner, "Vecchia");
+  await owner
+    .from("areas")
+    .update({ archived: true })
+    .eq("id", archivedArea)
+    .throwOnError();
   otherArea = await createArea(other, "Altrui");
 }, 30_000);
 
@@ -431,6 +438,16 @@ describe("sorting", () => {
       expect([await count("tasks"), await count("notes")]).toEqual([0, 0]);
     },
   );
+
+  it("refuses an archived area and leaves the item to be sorted", async () => {
+    const id = await capture();
+    const refusal = { ok: false, reason: "archived_area" };
+    const area_id = archivedArea;
+    expect(await sortItemToTask(id, task({ area_id }))).toEqual(refusal);
+    expect(await sortItemToNote(id, note({ area_id }))).toEqual(refusal);
+    expect(await pending()).toEqual(["Latte"]);
+    expect([await count("tasks"), await count("notes")]).toEqual([0, 0]);
+  });
 
   it("throws on what the schema should have stopped, without quoting the text", async () => {
     const id = await capture();

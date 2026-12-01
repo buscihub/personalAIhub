@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { UNEXPECTED_ERROR_MESSAGE } from "@/components/forms/messages";
 import { adminClient } from "@/tests/helpers/users";
-import { currentPath, signInNewUser } from "./helpers/pages";
+import { currentPath, signInNewUser, waitForHydration } from "./helpers/pages";
 import {
   deleteUsersByEmail,
   seedArea,
@@ -296,6 +296,7 @@ test("the forms keep what was written when the save does not arrive", async ({
   const id = await seedNote(user, { title: "Storia", body: "Prima" });
   await page.goto(`/note/${id}/modifica`);
   const text = editForm(page).getByLabel("Testo (Markdown)");
+  await waitForHydration(text);
   await text.fill("Un testo lungo");
   await context.setOffline(true);
   await editForm(page).getByRole("button", { name: "Salva" }).click();

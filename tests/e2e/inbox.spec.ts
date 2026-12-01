@@ -69,6 +69,11 @@ const row = (page: Page, text: string) =>
   list(page).getByRole("listitem").filter({ hasText: text });
 const discarded = (page: Page) =>
   page.getByRole("list", { name: "Voci scartate" });
+// After a logout that failed the menu is open, and on a wide screen it is over the first sections.
+async function closeMenu(page: Page) {
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Esci" })).toBeHidden();
+}
 const heading = (page: Page, name: string) =>
   page.getByRole("heading", { level: 1, name });
 const section = (page: Page, name: string) =>
@@ -532,6 +537,7 @@ test.describe("the draft", () => {
     expect(await draftOf(page)).toMatchObject({ text: "Segreto" });
 
     await context.setOffline(false);
+    await closeMenu(page);
     // From another page: the Inbox is mounted, hidden.
     await section(page, "Task").click();
     await expect(heading(page, "Task")).toBeVisible();
@@ -579,6 +585,7 @@ test.describe("without a storage", () => {
     await expect(page.getByText("Uscita non riuscita.")).toBeVisible();
     await expect(field(page)).toHaveValue("Scritto in treno");
     await context.setOffline(false);
+    await closeMenu(page);
 
     await section(page, "Task").click();
     await expect(heading(page, "Task")).toBeVisible();

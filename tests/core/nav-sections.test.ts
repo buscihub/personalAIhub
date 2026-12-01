@@ -22,6 +22,7 @@ describe("MORE_PAGES", () => {
   it("lists the pages of the menu, none of them in the bar", () => {
     expect(MORE_PAGES).toEqual([
       { href: "/collegamenti", label: "Collegamenti" },
+      { href: "/aree", label: "Aree" },
     ]);
     for (const { href } of MORE_PAGES)
       expect(NAV_SECTIONS.filter((s) => isActiveSection(s.href, href))).toEqual(

@@ -46,5 +46,6 @@ export function useFormAction<State extends { error?: string | null }>(
       if (!pending) run(new FormData(form), form);
     },
   };
-  return { state, pending, formProps };
+  // setState: for whoever does, outside of the form, something that makes its answer old.
+  return { state, pending, formProps, setState };
 }

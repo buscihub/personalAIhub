@@ -37,6 +37,7 @@ let ownerAal1: DbClient;
 let other: DbClient;
 let studio: string;
 let lavoro: string;
+let archivedArea: string;
 let otherArea: string;
 
 async function createArea(client: DbClient, name: string) {
@@ -56,6 +57,12 @@ beforeAll(async () => {
   other = (await enrollTotp(await createTestUser(OTHER))).client;
   studio = await createArea(owner, "Studio");
   lavoro = await createArea(owner, "Lavoro");
+  archivedArea = await createArea(owner, "Vecchia");
+  await owner
+    .from("areas")
+    .update({ archived: true })
+    .eq("id", archivedArea)
+    .throwOnError();
   otherArea = await createArea(other, "Altrui");
 });
 
@@ -250,6 +257,59 @@ describe("list", () => {
       "studio, vecchia",
     ]);
     expect(await titles({ area: lavoro, status: "archived" })).toEqual([]);
+  });
+});
+
+describe("an archived area", () => {
+  const refusal = { ok: false, reason: "archived_area" };
+  const changes = (area_id: string | null) => ({
+    ...newNote({ title: "Cambiata", area_id }),
+    status: "in_progress" as const,
+  });
+
+  it("cannot be given to a new note", async () => {
+    expect(await createNote(newNote({ area_id: archivedArea }))).toEqual(
+      refusal,
+    );
+    expect(await listNotes({ status: "all" })).toEqual([]);
+  });
+
+  it("cannot be given to a note without area, or with another one", async () => {
+    for (const area_id of [null, studio]) {
+      const note = await create({ area_id });
+      expect(await updateNote(note.id, changes(archivedArea))).toEqual(refusal);
+      expect(await getNote(note.id)).toEqual(note);
+    }
+  });
+
+  it("is kept by the note that already has it, which can also leave it", async () => {
+    // Around the repository: the note had its area before the area was archived.
+    const { data } = await owner
+      .from("notes")
+      .insert(newNote({ area_id: archivedArea }))
+      .select("id")
+      .single()
+      .throwOnError();
+    const { id } = data;
+    expect(await updateNote(id, changes(archivedArea))).toMatchObject({
+      ok: true,
+      note: changes(archivedArea),
+    });
+    await archiveNote(id);
+    expect(await getNote(id)).toMatchObject({
+      status: "archived",
+      area_id: archivedArea,
+    });
+    expect(await updateNote(id, changes(lavoro))).toMatchObject({ ok: true });
+    // Once left, it cannot be taken back.
+    expect(await updateNote(id, changes(archivedArea))).toEqual(refusal);
+  });
+
+  it("says that the note is gone, not that the area is archived", async () => {
+    expect(await updateNote(NO_ONE, changes(archivedArea))).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
   });
 });
 

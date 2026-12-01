@@ -1,3 +1,4 @@
+import { isArchivedArea, type AreaRefusal } from "@/lib/core/areas";
 import { ANY_STATUS, NONE } from "@/lib/core/filters";
 import { FOREIGN_KEY_VIOLATION, databaseFailure } from "@/lib/db/errors";
 import { createSupabaseServerClient } from "@/lib/db/supabase/server";
@@ -43,12 +44,16 @@ export async function getNote(id: string): Promise<Note | null> {
 }
 
 export type NoteWriteResult =
-  | { ok: true; note: Note }
-  // unknown_area: it does not exist, or it belongs to someone else (the composite foreign key).
-  | { ok: false; reason: "unknown_area" | "not_found" };
+  { ok: true; note: Note } | { ok: false; reason: AreaRefusal | "not_found" };
 
 // user_id is left to the database (default auth.uid()), as is the status of a new note (idea).
-export async function createNote(note: NewNote): Promise<NoteWriteResult> {
+export async function createNote(
+  note: NewNote,
+): Promise<
+  Extract<NoteWriteResult, { ok: true }> | { ok: false; reason: AreaRefusal }
+> {
+  if (await isArchivedArea(note.area_id))
+    return { ok: false, reason: "archived_area" };
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("notes")
@@ -65,17 +70,21 @@ export async function updateNote(
   id: string,
   changes: NoteChanges,
 ): Promise<NoteWriteResult> {
+  const archived = await isArchivedArea(changes.area_id);
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("notes")
-    .update(changes)
-    .eq("id", id)
-    .select(COLUMNS)
-    .maybeSingle();
+  let update = supabase.from("notes").update(changes).eq("id", id);
+  // An archived area can be kept, not chosen: only a note that already has it is written.
+  if (archived) update = update.eq("area_id", changes.area_id!);
+  const { data, error } = await update.select(COLUMNS).maybeSingle();
   if (error?.code === FOREIGN_KEY_VIOLATION)
     return { ok: false, reason: "unknown_area" };
   if (error) throw databaseFailure("notes.update", error);
-  return data ? { ok: true, note: data } : { ok: false, reason: "not_found" };
+  if (data) return { ok: true, note: data };
+  // Nothing written: because of the condition above, or because there is no such note.
+  return {
+    ok: false,
+    reason: archived && (await getNote(id)) ? "archived_area" : "not_found",
+  };
 }
 
 // A note that is gone, or already archived, is left as it is. The way back is the status in the

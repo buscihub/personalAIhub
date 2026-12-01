@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { totpCode } from "@/tests/helpers/totp";
 import { createTestUser, enrollVerifiedTotp, type TestUser } from "./supabase";
 
@@ -43,4 +43,38 @@ export async function signInNewUser(
   await submitCode(page, totpCode(secret), "Verifica");
   await expect(page).toHaveURL(/\/$/);
   return user;
+}
+
+// Until React has taken over the element the server sent. Needed before writing, right after a
+// page.goto, in a textarea that already has a text: hydration writes that text in it once more.
+// Playwright's own checks cannot see it, the markup is the same before and after. The element has
+// its fiber while hydration is still being prepared (and it can start again), so the fiber has to
+// be in the tree on screen, the `current` one of the root.
+export async function waitForHydration(locator: Locator) {
+  const element = await locator.elementHandle();
+  await locator.page().waitForFunction((node) => {
+    type Fiber = {
+      return: Fiber | null;
+      child: Fiber | null;
+      sibling: Fiber | null;
+      stateNode: unknown;
+    };
+    const key = Object.keys(node!).find((name) =>
+      name.startsWith("__reactFiber$"),
+    );
+    if (!key) return false;
+
+    let top = (node as unknown as Record<string, Fiber>)[key];
+    while (top.return) top = top.return;
+    const { current } = top.stateNode as { current: Fiber };
+
+    const toVisit: (Fiber | null)[] = [current];
+    while (toVisit.length > 0) {
+      const fiber = toVisit.pop();
+      if (!fiber) continue;
+      if (fiber.stateNode === node) return true;
+      toVisit.push(fiber.sibling, fiber.child);
+    }
+    return false;
+  }, element);
 }

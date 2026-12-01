@@ -32,6 +32,8 @@ const signIn = (page: Page, name: string) =>
 const menu = (page: Page) => page.getByRole("navigation", { name: "Altro" });
 const linksItem = (page: Page) =>
   menu(page).getByRole("link", { name: "Collegamenti", exact: true });
+const areasItem = (page: Page) =>
+  menu(page).getByRole("link", { name: "Aree", exact: true });
 const logoutItem = (page: Page) => page.getByRole("button", { name: "Esci" });
 const section = (page: Page, name: string) =>
   page
@@ -62,12 +64,14 @@ async function expectAnnounced(page: Page, expanded: boolean) {
 
 async function expectOpen(page: Page) {
   await expect(linksItem(page)).toBeVisible();
+  await expect(areasItem(page)).toBeVisible();
   await expect(logoutItem(page)).toBeVisible();
   await expectAnnounced(page, true);
 }
 
 async function expectClosed(page: Page) {
   await expect(linksItem(page)).toBeHidden();
+  await expect(areasItem(page)).toBeHidden();
   await expect(logoutItem(page)).toBeHidden();
   await expectAnnounced(page, false);
 }
@@ -99,6 +103,7 @@ for (const { name, use } of [
       for (const target of [
         moreButton(page),
         linksItem(page),
+        areasItem(page),
         logoutItem(page),
       ]) {
         const box = (await target.boundingBox())!;
@@ -211,6 +216,8 @@ test("with the keyboard only", async ({ page }) => {
   await press("Tab");
   await expect(linksItem(page)).toBeFocused();
   await press("Tab");
+  await expect(areasItem(page)).toBeFocused();
+  await press("Tab");
   await expect(logoutItem(page)).toBeFocused();
   await press("Escape");
   await expectClosed(page);
@@ -218,7 +225,7 @@ test("with the keyboard only", async ({ page }) => {
 
   // Walking out, forwards and backwards: it closes, and the focus goes where it was going.
   await press("Enter");
-  for (let i = 0; i < 3; i++) await press("Tab");
+  for (let i = 0; i < 4; i++) await press("Tab");
   await expectClosed(page);
   await expect(section(page, "Oggi")).toBeFocused();
   await press("Shift+Tab");
@@ -275,8 +282,7 @@ test("a logout that fails says so, even if the menu was closed meanwhile", async
 
   await moreButton(page).focus();
   await page.keyboard.press("Enter");
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(logoutItem(page)).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");

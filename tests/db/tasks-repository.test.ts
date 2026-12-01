@@ -99,6 +99,17 @@ async function create(fields: Partial<NewTask> = {}) {
   return result.task;
 }
 
+// Around the repository: a task that had its area before the area was archived.
+async function seed(fields: Partial<NewTask>) {
+  const { data, error } = await owner
+    .from("tasks")
+    .insert(newTask(fields))
+    .select("id")
+    .single();
+  if (error) throw error;
+  return (await getTask(data.id))!;
+}
+
 const titles = async (...filters: Parameters<typeof listTasks>) =>
   (await listTasks(...filters)).map(({ title }) => title);
 
@@ -326,7 +337,7 @@ describe("list", () => {
 
   it("filters by area and priority, also by their absence", async () => {
     await create({ title: "studio", area_id: studio, priority: "high" });
-    await create({ title: "vecchia", area_id: archived, priority: "low" });
+    await seed({ title: "vecchia", area_id: archived, priority: "low" });
     await create({ title: "senza area", priority: "high" });
     await create({ title: "senza niente", area_id: studio });
 
@@ -358,6 +369,56 @@ describe("areas", () => {
       selectableAreas(areas, current).map(({ name }) => name);
     expect(names()).toEqual(["Studio"]);
     expect(names(archived)).toEqual(["Studio", "Vecchia"]);
+  });
+});
+
+describe("an archived area", () => {
+  const refusal = { ok: false, reason: "archived_area" };
+  const changes = (fields: Partial<NewTask> = {}) => ({
+    ...newTask({ title: "Cambiato", ...fields }),
+    status: "in_progress" as const,
+  });
+
+  it("cannot be given to a new task", async () => {
+    expect(await createTask(newTask({ area_id: archived }))).toEqual(refusal);
+    expect(await listTasks({ status: "all" })).toEqual([]);
+  });
+
+  it("cannot be given to a task without area, or with another one", async () => {
+    for (const area_id of [null, studio]) {
+      const task = await create({ area_id });
+      expect(await updateTask(task.id, changes({ area_id: archived }))).toEqual(
+        refusal,
+      );
+      expect(await getTask(task.id)).toEqual(task);
+    }
+  });
+
+  it("is kept by the task that already has it, which can also leave it", async () => {
+    const { id } = await seed({ area_id: archived });
+    expect(await updateTask(id, changes({ area_id: archived }))).toMatchObject({
+      ok: true,
+      task: changes({ area_id: archived }),
+    });
+    await setTaskDone(id, true);
+    expect(await getTask(id)).toMatchObject({
+      status: "done",
+      area_id: archived,
+    });
+    expect(await updateTask(id, changes({ area_id: studio }))).toMatchObject({
+      ok: true,
+    });
+    // Once left, it cannot be taken back.
+    expect(await updateTask(id, changes({ area_id: archived }))).toEqual(
+      refusal,
+    );
+  });
+
+  it("says that the task is gone, not that the area is archived", async () => {
+    expect(await updateTask(NO_ONE, changes({ area_id: archived }))).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
   });
 });
 

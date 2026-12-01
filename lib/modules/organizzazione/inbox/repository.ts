@@ -1,4 +1,5 @@
 import type { PostgrestError } from "@supabase/supabase-js";
+import { isArchivedArea, type AreaRefusal } from "@/lib/core/areas";
 import {
   FOREIGN_KEY_VIOLATION,
   UNIQUE_VIOLATION,
@@ -163,7 +164,7 @@ export type SortResult =
   // The id of the new task or note.
   | { ok: true; id: string }
   // not_pending: already sorted or discarded, or gone. Nothing was created.
-  | { ok: false; reason: "unknown_area" | "not_pending" };
+  | { ok: false; reason: AreaRefusal | "not_pending" };
 
 // The error of the sorting functions (migration inbox_items).
 const NOT_PENDING = "PT409";
@@ -173,6 +174,8 @@ export async function sortItemToTask(
   id: string,
   task: NewTask,
 ): Promise<SortResult> {
+  if (await isArchivedArea(task.area_id))
+    return { ok: false, reason: "archived_area" };
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.rpc("sort_inbox_item_to_task", {
     p_item_id: id,
@@ -190,6 +193,8 @@ export async function sortItemToNote(
   id: string,
   note: NewNote,
 ): Promise<SortResult> {
+  if (await isArchivedArea(note.area_id))
+    return { ok: false, reason: "archived_area" };
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.rpc("sort_inbox_item_to_note", {
     p_item_id: id,

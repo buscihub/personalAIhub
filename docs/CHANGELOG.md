@@ -7,6 +7,15 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-01 — 1.7 Gestione aree
+
+- `app/(organizzazione)/aree/`: pagina protetta e azioni per creare, modificare, riordinare, archiviare e ripristinare le aree; voce Aree aggiunta al menu "Altro" (`components/nav/sections.ts`, `lib/core/routes.ts`).
+- `lib/core/area-suggestions.ts`: emoji suggerita dal nome (parole chiave) e colore non usato da altre aree attive; `area-schema.ts` (validazione), `area-order.ts` (riordino), `area-colors.ts` e `areas.ts` adattati.
+- Riordino: scrive solo `sort_order`, con un update per riga.
+- I repository di task, note e Inbox rifiutano un'area archiviata (il controllo è nel codice, non nel database); `components/forms/` adattati.
+- Stabilizzato con `waitForHydration` l'E2E instabile `tests/e2e/notes.spec.ts`.
+- Test: `tests/core/area-order.test.ts`, `area-schema.test.ts`, `area-suggestions.test.ts`, `tests/app/area-actions.test.ts`, `tests/db/areas-repository.test.ts`, `tests/e2e/areas.spec.ts`; estesi i test di task, note, Inbox e navigazione. Nessuna migrazione, dipendenza o ADR. Verificati: `npm run check` 907 test, `test:db` 288, build, E2E 75. Difetto noto, non corretto: il testo scritto in una textarea già piena prima dell'idratazione si perde (modifica nota, note del task, voce Inbox). Non verificati Safari/WebKit e iPhone reale.
+
 ## 2026-12-01 — 1.6 Pagina Collegamenti e menu "Altro"
 
 - `app/(organizzazione)/collegamenti/`: pagina protetta con i link alle pagine Notion di Allenamento e Programmi alimentari; legge `NOTION_TRAINING_URL` e `NOTION_NUTRITION_URL` (private, solo server; senza valore la pagina mostra "Non configurato"). Validazione degli indirizzi in `lib/core/notion-links.ts`.

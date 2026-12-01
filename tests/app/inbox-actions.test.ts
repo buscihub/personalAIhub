@@ -236,6 +236,13 @@ describe.each([
     expect(redirect).not.toHaveBeenCalled();
   });
 
+  it("says that the area is archived", async () => {
+    sort.mockResolvedValue({ ok: false, reason: "archived_area" });
+    const state = await actions[name](requests[name]);
+    expect(state.fieldErrors?.area_id).toMatch(/è archiviata/);
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
   it("refuses an id that is not one", async () => {
     const state = await actions[name](formData({ ...fields, id: "1" }));
     expect(state.error).toMatch(/non è più da smistare/);

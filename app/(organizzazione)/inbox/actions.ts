@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { RedirectType, redirect } from "next/navigation";
 import type { FormState } from "@/components/forms/form-state";
-import { UNKNOWN_AREA_MESSAGE } from "@/components/forms/messages";
+import { AREA_REFUSAL_MESSAGES } from "@/components/forms/messages";
 import type { ConfirmResult } from "@/components/ui/confirm-dialog";
 import { fieldErrors, idSchema } from "@/lib/core/form-schema";
 import { DISCARDED_PATH, INBOX_PATH } from "@/lib/core/routes";
@@ -100,7 +100,7 @@ function afterSorting(result: SortResult): FormState<{ area_id: unknown }> {
   if (!result.ok) {
     return result.reason === "not_pending"
       ? { error: NOT_PENDING_MESSAGE }
-      : { fieldErrors: { area_id: UNKNOWN_AREA_MESSAGE } };
+      : { fieldErrors: { area_id: AREA_REFUSAL_MESSAGES[result.reason] } };
   }
   refresh();
   // Back to what is still to be sorted. replace: "back" must not lead to an item that is done.

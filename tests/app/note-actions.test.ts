@@ -135,6 +135,16 @@ describe("createNoteAction", () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it("says that the area is archived", async () => {
+    repository.createNote.mockResolvedValue({
+      ok: false,
+      reason: "archived_area",
+    });
+    const state = await actions.createNoteAction(requests.createNoteAction);
+    expect(state.fieldErrors?.area_id).toMatch(/è archiviata/);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("lets a database failure through (the form turns it into a message)", async () => {
     repository.createNote.mockRejectedValue(new Error("down"));
     await expect(
@@ -153,6 +163,16 @@ describe("updateNoteAction", () => {
       status: "archived",
     });
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["unknown_area", /non esiste più/],
+    ["archived_area", /è archiviata/],
+  ])("says on the field why the area is refused: %s", async (reason, text) => {
+    repository.updateNote.mockResolvedValue({ ok: false, reason });
+    const state = await actions.updateNoteAction(requests.updateNoteAction);
+    expect(state.fieldErrors?.area_id).toMatch(text);
+    expect(refresh).not.toHaveBeenCalled();
   });
 
   it("says that the note is gone", async () => {

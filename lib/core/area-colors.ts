@@ -18,6 +18,22 @@ export const AREA_COLORS = [
 
 export type AreaColor = (typeof AREA_COLORS)[number];
 
+// Record: a color added to the list without its Italian name does not typecheck.
+export const AREA_COLOR_LABELS: Record<AreaColor, string> = {
+  blue: "Blu",
+  green: "Verde",
+  amber: "Ambra",
+  indigo: "Indaco",
+  slate: "Ardesia",
+  rose: "Rosa",
+  violet: "Viola",
+  teal: "Ottanio",
+  cyan: "Ciano",
+  lime: "Lime",
+  orange: "Arancione",
+  red: "Rosso",
+};
+
 // The database column is free text and may be null: this is the only way from it to AreaColor.
 export function isAreaColor(
   value: string | null | undefined,

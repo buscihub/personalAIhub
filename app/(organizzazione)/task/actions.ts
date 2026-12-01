@@ -3,7 +3,7 @@
 import { refresh } from "next/cache";
 import { RedirectType, redirect } from "next/navigation";
 import type { FormState } from "@/components/forms/form-state";
-import { UNKNOWN_AREA_MESSAGE } from "@/components/forms/messages";
+import { AREA_REFUSAL_MESSAGES } from "@/components/forms/messages";
 import type { ConfirmResult } from "@/components/ui/confirm-dialog";
 import { fieldErrors, idSchema } from "@/lib/core/form-schema";
 import { TASKS_PATH } from "@/lib/core/routes";
@@ -37,7 +37,8 @@ export async function createTaskAction(
   if (!input.success) return { fieldErrors: fieldErrors(input.error) };
 
   const result = await createTask(input.data);
-  if (!result.ok) return { fieldErrors: { area_id: UNKNOWN_AREA_MESSAGE } };
+  if (!result.ok)
+    return { fieldErrors: { area_id: AREA_REFUSAL_MESSAGES[result.reason] } };
   refresh();
   return { saved: { id: result.task.id, title: result.task.title } };
 }
@@ -56,7 +57,7 @@ export async function updateTaskAction(
   if (!result.ok) {
     return result.reason === "not_found"
       ? { error: GONE_MESSAGE }
-      : { fieldErrors: { area_id: UNKNOWN_AREA_MESSAGE } };
+      : { fieldErrors: { area_id: AREA_REFUSAL_MESSAGES[result.reason] } };
   }
   refresh();
   return { saved: { id: result.task.id, title: result.task.title } };

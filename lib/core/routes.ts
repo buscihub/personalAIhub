@@ -9,6 +9,7 @@ export const INBOX_PATH = "/inbox";
 export const DISCARDED_PATH = "/inbox/scartate";
 export const TASKS_PATH = "/task";
 export const NOTES_PATH = "/note";
+export const AREAS_PATH = "/aree";
 export const LINKS_PATH = "/collegamenti";
 // Target of the recovery email link (redirectTo of the reset request, ADR-0010).
 export const CONFIRM_PATH = "/auth/confirm";

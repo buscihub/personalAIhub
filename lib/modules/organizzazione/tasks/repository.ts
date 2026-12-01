@@ -1,3 +1,4 @@
+import { isArchivedArea, type AreaRefusal } from "@/lib/core/areas";
 import { ANY_STATUS, NONE } from "@/lib/core/filters";
 import type { RomeDate } from "@/lib/core/time";
 import { FOREIGN_KEY_VIOLATION, databaseFailure } from "@/lib/db/errors";
@@ -55,12 +56,16 @@ export async function getTask(id: string): Promise<Task | null> {
 }
 
 export type TaskWriteResult =
-  | { ok: true; task: Task }
-  // unknown_area: it does not exist, or it belongs to someone else (the composite foreign key).
-  | { ok: false; reason: "unknown_area" | "not_found" };
+  { ok: true; task: Task } | { ok: false; reason: AreaRefusal | "not_found" };
 
 // user_id is left to the database (default auth.uid()).
-export async function createTask(task: NewTask): Promise<TaskWriteResult> {
+export async function createTask(
+  task: NewTask,
+): Promise<
+  Extract<TaskWriteResult, { ok: true }> | { ok: false; reason: AreaRefusal }
+> {
+  if (await isArchivedArea(task.area_id))
+    return { ok: false, reason: "archived_area" };
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from("tasks")
@@ -78,17 +83,21 @@ export async function updateTask(
   id: string,
   changes: TaskChanges,
 ): Promise<TaskWriteResult> {
+  const archived = await isArchivedArea(changes.area_id);
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase
-    .from("tasks")
-    .update(changes)
-    .eq("id", id)
-    .select(COLUMNS)
-    .maybeSingle();
+  let update = supabase.from("tasks").update(changes).eq("id", id);
+  // An archived area can be kept, not chosen: only a task that already has it is written.
+  if (archived) update = update.eq("area_id", changes.area_id!);
+  const { data, error } = await update.select(COLUMNS).maybeSingle();
   if (error?.code === FOREIGN_KEY_VIOLATION)
     return { ok: false, reason: "unknown_area" };
   if (error) throw databaseFailure("tasks.update", error);
-  return data ? { ok: true, task: data } : { ok: false, reason: "not_found" };
+  if (data) return { ok: true, task: data };
+  // Nothing written: because of the condition above, or because there is no such task.
+  return {
+    ok: false,
+    reason: archived && (await getTask(id)) ? "archived_area" : "not_found",
+  };
 }
 
 // Reopening gives "todo", and only to a task that is done: an old page must not take a task back
