@@ -47,7 +47,8 @@ supabase db query --file supabase/default_areas.sql
 ```
 
 Il comando si può ripetere: le aree con un nome già presente non cambiano (una rinominata torna invece col nome
-originale). `supabase db reset` riapplica le migrazioni e cancella tutti i dati locali: dopo, ricrea l'utente e rilancia
+originale). Lo script assegna anche il colore di ogni area ([ADR-0012](docs/adr/0012-direzione-visiva.md)); la
+migrazione `area_colors` lo imposta sulle aree esistenti che ne sono prive. `supabase db reset` riapplica le migrazioni e cancella tutti i dati locali: dopo, ricrea l'utente e rilancia
 il comando.
 
 ## Comandi

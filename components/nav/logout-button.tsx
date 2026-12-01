@@ -6,7 +6,7 @@ export function LogoutButton() {
     <form action={logout}>
       <button
         type="submit"
-        className="min-h-11 rounded-md px-3 text-sm font-medium text-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="min-h-11 rounded-full px-3 text-sm font-medium text-accent hover:bg-accent-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         Esci
       </button>

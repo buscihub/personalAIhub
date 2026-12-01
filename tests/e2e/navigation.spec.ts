@@ -85,6 +85,49 @@ test.describe("phone", () => {
     await page.getByRole("button", { name: "Esci" }).click();
     await expect(page).toHaveURL(/\/login$/);
   });
+
+  // Task 1.8 (ADR-0012): the bars are glass, the content stays reachable under them.
+  test("bars of glass, opaque when transparency is reduced; content clear of them", async ({
+    page,
+  }) => {
+    await signIn(page, "glass");
+    const bars = [
+      nav(page).getByRole("list"),
+      page.getByText("Hub personale", { exact: true }).locator("../.."),
+    ];
+    const look = (bar: (typeof bars)[number]) =>
+      bar.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          blur: style.backdropFilter,
+          color: style.backgroundColor,
+        };
+      });
+
+    for (const bar of bars) {
+      const { blur, color } = await look(bar);
+      expect(blur).toContain("blur");
+      // Transparent: the computed color has an alpha.
+      expect(color).toMatch(/rgba\(|\//);
+    }
+
+    // The bottom bar covers the end of the screen: main leaves at least that much room.
+    const barTop = (await bars[0].boundingBox())!.y;
+    const clearance = await page
+      .getByRole("main")
+      .evaluate((main) => parseFloat(getComputedStyle(main).paddingBottom));
+    expect(clearance).toBeGreaterThanOrEqual(844 - barTop);
+
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+    });
+    for (const bar of bars) {
+      const { blur, color } = await look(bar);
+      expect(blur).toBe("none");
+      expect(color).toMatch(/^rgb\([^/]*\)$/);
+    }
+  });
 });
 
 test.describe("desktop", () => {

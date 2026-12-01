@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Oggi · Hub personale" };
 export default function OggiPage() {
   return (
     <>
-      <h1 className="text-2xl font-semibold">Oggi</h1>
+      <h1 className="text-3xl font-bold tracking-tight">Oggi</h1>
       <Suspense fallback={<p className="text-muted">Caricamento…</p>}>
         <TodayPanel />
       </Suspense>

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { logout } from "@/app/auth/actions";
 import { FormMessage } from "@/components/forms/form-message";
+import { authPageClass, textActionClass } from "@/components/forms/styles";
 import { getFactorStatus } from "@/lib/core/auth";
 import {
   MFA_ENROLL_PATH,
@@ -22,8 +23,10 @@ export default function MfaVerifyPage({
   searchParams,
 }: PageProps<"/mfa/verify">) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-4">
-      <h1 className="text-2xl font-semibold">Verifica in due passaggi</h1>
+    <main className={authPageClass}>
+      <h1 className="text-3xl font-bold tracking-tight">
+        Verifica in due passaggi
+      </h1>
       <p className="text-sm text-muted">
         Inserisci il codice che Google Authenticator mostra per Hub personale.
       </p>
@@ -31,7 +34,7 @@ export default function MfaVerifyPage({
         <VerifyStep searchParams={searchParams} />
       </Suspense>
       <form action={logout}>
-        <button type="submit" className="text-sm text-accent">
+        <button type="submit" className={textActionClass}>
           Esci
         </button>
       </form>

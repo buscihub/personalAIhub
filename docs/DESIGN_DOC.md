@@ -100,7 +100,7 @@ raccontare a un colloquio.
 |---|---|---|
 | Framework | **Next.js** (App Router), React | Cache Components e Partial Prefetching attivi: sessione solo dentro `<Suspense>`, niente `"use cache"` su dati per utente ([ADR-0008](adr/0008-cache-components.md)) |
 | Linguaggio | **TypeScript** | [ADR-0006](adr/0006-typescript.md); progetto ripartito da zero, [ADR-0005](adr/0005-ripartenza-da-zero.md) |
-| Stile | **Tailwind CSS v4**, token in `app/globals.css` (`@theme`) | [ADR-0007](adr/0007-stile-tailwind.md); shadcn/ui rimandato |
+| Stile | **Tailwind CSS v4**, token in `app/globals.css` (`@theme`) | [ADR-0007](adr/0007-stile-tailwind.md); direzione visiva [ADR-0012](adr/0012-direzione-visiva.md); shadcn/ui rimandato |
 | Runtime | **Node 26 LTS**, fissato in `engines` e `.nvmrc` | D19; si ripiega su Node 24 solo se una dipendenza è incompatibile |
 | Database | **Supabase** (Postgres + RLS), unica fonte di verità; progetto nuovo, piano Free, regione Francoforte (eu-central-1) | [ADR-0001](adr/0001-supabase-fonte-unica.md); D17 |
 | Autenticazione | Supabase Auth, email personale + password + **secondo fattore TOTP obbligatorio**, un solo utente, registrazioni chiuse | [ADR-0002](adr/0002-login-email-password.md); Google/Apple in futuro (F.1) |
@@ -384,7 +384,7 @@ verificato.
 - [ ] 1.5 Vista **Oggi**: in ritardo, scadenze di oggi, conteggio Inbox
 - [ ] 1.6 Pagina protetta "Collegamenti", raggiungibile dalla navigazione: link alle pagine Notion di Allenamento e Programmi alimentari (`NOTION_TRAINING_URL`, `NOTION_NUTRITION_URL`)
 - [ ] 1.7 Gestione aree: crea, modifica, riordina, archivia, ripristina; emoji suggerita dal nome (parole chiave, senza IA) e colore non usato da altre aree attive
-- [ ] 1.8 Design, **subito dopo 1.1**: mockup su Claude Design, scelta di una direzione, token in `app/globals.css`, tavolozza e colori delle 7 aree, componenti base, ADR
+- [x] 1.8 Design, **subito dopo 1.1**: mockup in un file locale (dati inventati), scelta di una direzione, token in `app/globals.css`, tavolozza e colori delle 7 aree, componenti base, ADR
 - **Ordine:** 1.1 → 1.8 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7.
 - **Uscita:** una giornata intera gestita solo dall'app (cattura, smistamento manuale, completamento).
 
@@ -462,6 +462,7 @@ routine, collegamento con i giorni di allenamento, strumenti per l'assistente.
 | [0008](adr/0008-cache-components.md) | Cache Components e Partial Prefetching attivi da subito | Guscio statico senza dati personali, sessione letta solo dentro `<Suspense>` o in route handler/server action, nessun `"use cache"` su dati per utente |
 | [0009](adr/0009-recupero-con-secondo-fattore.md) | Recupero della password con il secondo fattore | Il link di recupero apre una sessione `aal1`: prima della nuova password serve il codice TOTP (`/auth/confirm` → `/mfa/verify` → `/reset-password/new`); senza telefono niente reset dall'app |
 | [0010](adr/0010-reset-con-link-standard-pkce.md) | Reset della password con link standard e PKCE | Link standard di Supabase (modelli email non modificabili sul piano Free), `redirectTo` verso `/auth/confirm` sulla stessa origine da un elenco consentito, scambio del codice nello stesso browser; niente SMTP esterno |
+| [0012](adr/0012-direzione-visiva.md) | Direzione visiva "Vetro notturno" | Un solo accento ciano su blu profondo, vetro solo sopra il contenuto con ripiego opaco, tavolozza di 12 colori per le aree, menu "Altro" in alto, niente shadcn/ui in fase 1 |
 
 ## 7. Domande aperte
 

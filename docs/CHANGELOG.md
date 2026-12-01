@@ -7,6 +7,19 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-01 — 1.8 Design: direzione visiva, token e componenti base
+
+- Direzione visiva in [ADR-0012](adr/0012-direzione-visiva.md); token in `app/globals.css` (vetro all'88% nel tema
+  chiaro e all'85% nello scuro, per reggere il contrasto); restyling di layout, navigazione, login, MFA e reset password.
+- `lib/core/area-colors.ts`: tavolozza dei colori delle aree. Migrazione `20261201133521_area_colors.sql` (solo dati) e
+  `supabase/default_areas.sql` assegnano i colori alle 7 aree iniziali.
+- Componenti base in `components/ui/`: `area-badge`, `button`, `confirm-dialog`, `field`, `task-row`.
+- Test: `tests/core/area-colors.test.ts`, `tests/app/design-tokens.test.ts` (contrasto, con `tests/helpers/contrast.ts`),
+  `tests/components/ui.test.ts`; aggiornati `tests/rls/areas.test.ts` e `tests/e2e/navigation.spec.ts`. Verificati:
+  `npm run check` 379 test, `test:db` 55, build, E2E 10.
+- Menu "Altro" rimandato al 1.6. Non verificati Safari/WebKit e iPhone reale. Migrazione applicata solo in locale
+  (`supabase db push` a fine fase).
+
 ## 2026-12-01 — 1.1 Migrazione `areas` e `tasks`, RLS e test
 
 - `supabase/migrations/20261201130639_areas_tasks.sql`: enum `task_status` e `task_priority`; tabelle `areas` e `tasks`

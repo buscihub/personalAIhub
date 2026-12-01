@@ -1,40 +1,209 @@
 @import "tailwindcss";
 
 /*
- * Design tokens (ADR-0007). Each --color-* becomes a utility class: bg-surface, text-muted,
- * border-border, outline-focus, … Components use these names, never raw colours, so the
- * palette can change here without touching the markup.
- * Task 0.6 adds the tokens the navigation needs (border, accent-soft, focus); the colours are
- * still the neutral starting set (stone + indigo).
+ * Design tokens, direction "Vetro notturno" (ADR-0007, ADR-0012). Each --color-* becomes a
+ * utility class: bg-surface, text-muted, outline-focus… Components use these names, never raw
+ * colours: the direction changes here, in one place.
+ * Light values in @theme, dark ones below with the same names. tests/app/design-tokens.test.ts
+ * reads this file: it checks that both themes have every token and measures the contrast.
  */
 @theme {
-  --color-background: #ffffff;
-  /* Bars and panels: navigation, cards. */
-  --color-surface: #f5f5f4;
-  --color-foreground: #1c1917;
-  /* Secondary text; still readable on surface (contrast above 4.5:1). */
-  --color-muted: #57534e;
-  /* Thin separators between the bars and the content. */
-  --color-border: #e7e5e4;
-  /* Links, the active section, the main button. */
-  --color-accent: #4f46e5;
-  /* Background of the active section in the sidebar and of hovered buttons. */
-  --color-accent-soft: #e0e7ff;
-  /* Keyboard focus ring (focus-visible): always visible on background and surface. */
-  --color-focus: #4f46e5;
+  /* Drops Tailwind's own palette: text-white or bg-red-600 no longer exist. */
+  --color-*: initial;
+
+  --color-background: #f1f5fa;
+  /* Solid panels: cards, lists, sidebar, form controls. */
+  --color-surface: #ffffff;
+  --color-foreground: #0b1626;
+  /* Secondary text, and the outline of form controls (it needs 3:1, more than border has). */
+  --color-muted: #4c5c74;
+  /* Thin decorative separators. */
+  --color-border: #d9e2ee;
+  /* The only accent: actions, active section, focus. */
+  --color-accent: #00706b;
+  --color-on-accent: #ffffff;
+  /* Tint behind accent text (active section, hover). Opaque on purpose: inside a glass bar its
+     text does not depend on what scrolls underneath. */
+  --color-accent-soft: #e6f1f0;
+  --color-danger: #b4233f;
+  --color-focus: #00706b;
+
+  /* Glass: only on layers above the content (bars, dialogs). 0.88 in light and 0.85 in dark is
+     what keeps every text above 4.5:1 with any other token fully behind it. */
+  --color-glass: #ffffffe0;
+  --color-glass-rim: #ffffffd0;
+  /* Behind an open dialog. */
+  --color-scrim: #0b162666;
+  /* Faint lights on the page background; none in light. */
+  --color-glow-cyan: #00000000;
+  --color-glow-violet: #00000000;
+  /* The QR code needs white around it in both themes, or the camera cannot read it. */
+  --color-qr: #ffffff;
+
+  /* Area palette: the names are in lib/core/area-colors.ts. */
+  --color-area-blue-bg: #dbe8ff;
+  --color-area-blue-fg: #1a4699;
+  --color-area-green-bg: #d5f2dd;
+  --color-area-green-fg: #1b5e33;
+  --color-area-amber-bg: #fdebc0;
+  --color-area-amber-fg: #704a00;
+  --color-area-indigo-bg: #e2e2ff;
+  --color-area-indigo-fg: #3d35a3;
+  --color-area-slate-bg: #e2e7ee;
+  --color-area-slate-fg: #3d4a5c;
+  --color-area-rose-bg: #ffdfe6;
+  --color-area-rose-fg: #961f41;
+  --color-area-violet-bg: #efdfff;
+  --color-area-violet-fg: #6a2a9c;
+  --color-area-teal-bg: #cdf1ee;
+  --color-area-teal-fg: #0d5a56;
+  --color-area-cyan-bg: #d0effa;
+  --color-area-cyan-fg: #0e5773;
+  --color-area-lime-bg: #e5f3c3;
+  --color-area-lime-fg: #455c0a;
+  --color-area-orange-bg: #ffe3cf;
+  --color-area-orange-fg: #8a3a08;
+  --color-area-red-bg: #ffdeda;
+  --color-area-red-fg: #982219;
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  --radius-card: 1.25rem;
+
+  /* iPhone safe areas (zero elsewhere; they need viewport-fit=cover, app/layout.tsx). */
+  --spacing-safe-top: env(safe-area-inset-top, 0px);
+  --spacing-safe-left: env(safe-area-inset-left, 0px);
+  --spacing-safe-right: env(safe-area-inset-right, 0px);
+  /* Gap under the floating bottom bar: the home indicator, or a small margin without one. */
+  --spacing-nav-gap: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  --spacing-nav-bar: 3.5rem;
+  /* What the bottom bar covers, plus some air: the bottom padding of the page. */
+  --spacing-nav-clear: calc(
+    var(--spacing-nav-bar) + var(--spacing-nav-gap) + 1.5rem
+  );
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-background: #0c0a09;
-    --color-surface: #1c1917;
-    --color-foreground: #f5f5f4;
-    --color-muted: #a8a29e;
-    --color-border: #292524;
-    --color-accent: #818cf8;
-    --color-accent-soft: #312e81;
-    --color-focus: #a5b4fc;
+    --color-background: #070b14;
+    --color-surface: #101827;
+    --color-foreground: #eaf2ff;
+    --color-muted: #93a3bd;
+    --color-border: #1f2b40;
+    --color-accent: #2fe6d6;
+    --color-on-accent: #04211f;
+    --color-accent-soft: #14323d;
+    --color-danger: #ff7d93;
+    --color-focus: #2fe6d6;
+
+    --color-glass: #0d1626d9;
+    --color-glass-rim: #7ffff02e;
+    --color-scrim: #000000a6;
+    --color-glow-cyan: #0f6b7a66;
+    --color-glow-violet: #3d2a8a55;
+
+    --color-area-blue-bg: #16294d;
+    --color-area-blue-fg: #9cc2ff;
+    --color-area-green-bg: #12351f;
+    --color-area-green-fg: #85dda2;
+    --color-area-amber-bg: #3a2a08;
+    --color-area-amber-fg: #f5c95f;
+    --color-area-indigo-bg: #25234f;
+    --color-area-indigo-fg: #b3b0ff;
+    --color-area-slate-bg: #27303c;
+    --color-area-slate-fg: #b6c3d4;
+    --color-area-rose-bg: #471626;
+    --color-area-rose-fg: #ffa3b8;
+    --color-area-violet-bg: #371a50;
+    --color-area-violet-fg: #d6a8ff;
+    --color-area-teal-bg: #0b3735;
+    --color-area-teal-fg: #74dbd3;
+    --color-area-cyan-bg: #0c3344;
+    --color-area-cyan-fg: #7fd3f3;
+    --color-area-lime-bg: #28350a;
+    --color-area-lime-fg: #bfdd6b;
+    --color-area-orange-bg: #43210b;
+    --color-area-orange-fg: #ffb27d;
+    --color-area-red-bg: #47170f;
+    --color-area-red-fg: #ffa599;
+  }
+}
+
+/*
+ * Glass layer. Opaque first; the glass replaces it only where backdrop-filter exists. The
+ * reduced-transparency rule comes last and undoes it: writing it as "not reduce" around the glass
+ * would hide the glass from every browser that does not know that media feature.
+ * It sets no border width: each layer chooses its luminous edges (border, border-b).
+ * The -webkit- line is for older Safari. Literal values: those versions ignore var() there.
+ */
+@utility glass {
+  background-color: var(--color-surface);
+  border-color: var(--color-border);
+
+  @supports (
+    (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+  ) {
+    background-color: var(--color-glass);
+    border-color: var(--color-glass-rim);
+    box-shadow:
+      inset 0 1px 0 var(--color-glass-rim),
+      0 8px 24px rgb(0 0 0 / 0.2);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    backdrop-filter: blur(20px) saturate(1.6);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--color-surface);
+    border-color: var(--color-border);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@layer base {
+  :root {
+    /* Native controls (date picker, select, scrollbars) follow the theme too. */
+    color-scheme: light dark;
+  }
+
+  /* The lights of the dark theme. A fixed layer: background-attachment: fixed is unreliable on
+     iOS. It stays behind the content and takes no taps. */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(
+        380px 260px at 85% -5%,
+        var(--color-glow-cyan),
+        transparent
+      ),
+      radial-gradient(
+        320px 260px at 0 100%,
+        var(--color-glow-violet),
+        transparent
+      );
+  }
+
+  /* On phones two bars cover the edges: an element reached with Tab scrolls clear of both. */
+  @media (width < 48rem) {
+    html {
+      scroll-padding-top: calc(var(--spacing-safe-top) + 4rem);
+      scroll-padding-bottom: var(--spacing-nav-clear);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after,
+    ::backdrop {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

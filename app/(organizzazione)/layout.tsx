@@ -13,15 +13,16 @@ export default function OrganizzazioneLayout({ children }: LayoutProps<"/">) {
     <div className="min-h-dvh md:flex">
       <a
         href="#contenuto"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-20 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:outline-2 focus:outline-focus"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-[calc(var(--spacing-safe-top)+0.5rem)] focus:left-2 focus:z-20 focus:rounded-full focus:bg-surface focus:px-4 focus:py-2 focus:outline-2 focus:outline-focus"
       >
         Vai al contenuto
       </a>
       <AppNav />
-      {/* pb-20 on phones: room for the fixed bottom bar, so it never covers the content. */}
+      {/* pb-nav-clear on phones: the floating bar plus the safe area, so it never covers the
+          content. */}
       <main
         id="contenuto"
-        className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 pt-6 pb-20 md:px-8 md:pt-10 md:pb-10"
+        className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-4 pt-6 pb-nav-clear md:px-8 md:pt-10 md:pb-10"
       >
         <Suspense fallback={<p className="text-muted">Caricamento…</p>}>
           <SignedIn>{children}</SignedIn>

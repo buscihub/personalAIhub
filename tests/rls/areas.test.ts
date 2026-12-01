@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { AREA_COLORS } from "@/lib/core/area-colors";
 import { localSql } from "@/tests/helpers/local-sql";
 import {
   adminClient,
@@ -137,7 +138,7 @@ describe("owner with aal2", () => {
   });
 
   it("refuses to rename an area to a name already in use", async () => {
-    // On the second user's areas: the default_areas.sql tests read all the areas of the owner.
+    // On the second user's areas: the starting areas tests read all the areas of the owner.
     await createArea(otherAal2, "Taken name");
     const id = await createArea(otherAal2, "To rename");
     const readArea = () =>
@@ -247,57 +248,105 @@ describe("service_role", () => {
   });
 });
 
-describe("default_areas.sql", () => {
-  // The 7 areas are written twice (in the migration and in this file). Once the migration is
-  // applied in the cloud it cannot change: if this file changes later (colors, task 1.8), this
-  // test must be adapted.
-  it("is the same statement as the one that closes the migration", () => {
-    const areasInserts = (path: string) =>
-      readFileSync(path, "utf8").match(
-        /^insert into public\.areas[^;]*do nothing;$/gm,
+// The 7 areas are written twice: in the migrations, for the users that exist when they are applied,
+// and in default_areas.sql, for the users created later. An applied migration cannot change, so
+// the two texts differ: what must stay equal is the result.
+describe("starting areas", () => {
+  const STARTING_AREAS = [
+    "1|Studio|📚|blue|f",
+    "2|Palestra/Sport|🏋️|green|f",
+    "3|Progetti|💡|amber|f",
+    "4|Lavoro|👨🏻‍💻|indigo|f",
+    "5|Faccende|🧾|slate|f",
+    "6|Vita personale|❤️|rose|f",
+    "7|Tempo libero|🎮|violet|f",
+  ];
+
+  const MIGRATIONS = "supabase/migrations";
+  // Every statement on the rows of `areas`, in the order the migrations apply them: the schema is
+  // already there, only the data is replayed. Migrations to come are included.
+  const migrationStatements = readdirSync(MIGRATIONS)
+    .filter((file) => file.endsWith(".sql"))
+    .sort()
+    .flatMap((file) => {
+      const sql = readFileSync(`${MIGRATIONS}/${file}`, "utf8");
+      return (
+        sql.match(/^(?:insert into|update) public\.areas\b[^;]*;$/gm) ?? []
       );
-    const inMigration = areasInserts(
-      "supabase/migrations/20261201130639_areas_tasks.sql",
-    );
+    });
+  const fromMigrations = migrationStatements.join("\n");
+  const fromDefaults = readFileSync("supabase/default_areas.sql", "utf8");
 
-    expect(inMigration).toHaveLength(1);
-    expect(areasInserts("supabase/default_areas.sql")).toEqual(inMigration);
-  });
-
-  // Same transaction, rolled back: the other local users keep their areas as they are.
-  const areasAfterRunningTwice = (setup = "") => {
-    const defaults = readFileSync("supabase/default_areas.sql", "utf8");
-    return localSql(`
+  // The owner's areas after some SQL. Always rolled back: the local users keep theirs as they are.
+  const areasAfter = (...sql: string[]) =>
+    localSql(`
       begin;
-      ${setup}
-      ${defaults}
-      ${defaults}
-      select sort_order, name, emoji from public.areas
+      ${sql.join("\n")}
+      select sort_order, name, emoji, color, archived from public.areas
       where user_id = '${owner.id}' and name <> 'Owner area'
       order by sort_order;
       rollback;
     `);
-  };
 
-  it("creates the 7 areas once, in order, even when run twice", () => {
-    expect(areasAfterRunningTwice()).toEqual([
-      "1|Studio|📚",
-      "2|Palestra/Sport|🏋️",
-      "3|Progetti|💡",
-      "4|Lavoro|👨🏻‍💻",
-      "5|Faccende|🧾",
-      "6|Vita personale|❤️",
-      "7|Tempo libero|🎮",
-    ]);
+  it("come from two statements: areas_tasks inserts, area_colors colors", () => {
+    expect(
+      migrationStatements.map((sql) => sql.slice(0, sql.indexOf(" "))),
+    ).toEqual(["insert", "update"]);
   });
 
-  it("leaves an existing area as it is", () => {
-    const areas = areasAfterRunningTwice(
-      `insert into public.areas (user_id, name, emoji, sort_order)
-       values ('${owner.id}', 'Studio', '🎓', 99);`,
-    );
-    expect(areas).toHaveLength(7);
-    expect(areas.at(-1)).toBe("99|Studio|🎓");
+  it("are the same 7 from the migrations and from default_areas.sql", () => {
+    expect(areasAfter(fromMigrations)).toEqual(STARTING_AREAS);
+    expect(areasAfter(fromDefaults)).toEqual(STARTING_AREAS);
+  });
+
+  it("stay the same when either is run twice, or one after the other", () => {
+    for (const sql of [
+      [fromDefaults, fromDefaults],
+      [fromMigrations, fromMigrations],
+      [fromMigrations, fromDefaults],
+      [fromDefaults, fromMigrations],
+    ])
+      expect(areasAfter(...sql)).toEqual(STARTING_AREAS);
+  });
+
+  it("have the first seven colors of the palette, in order", () => {
+    for (const sql of [fromMigrations, fromDefaults])
+      expect(areasAfter(sql).map((row) => row.split("|")[3])).toEqual(
+        AREA_COLORS.slice(0, 7),
+      );
+  });
+
+  it("never overwrite an area of the user: emoji, color, order", () => {
+    const mine = `insert into public.areas (user_id, name, emoji, color, sort_order)
+      values ('${owner.id}', 'Studio', '🎓', 'teal', 99);`;
+    for (const sql of [fromDefaults, fromMigrations]) {
+      const areas = areasAfter(mine, sql, sql);
+      expect(areas).toHaveLength(7);
+      expect(areas.at(-1)).toBe("99|Studio|🎓|teal|f");
+    }
+  });
+
+  it("are colored by name, only where the color is empty", () => {
+    const [, colors] = migrationStatements;
+    expect(
+      areasAfter(
+        `insert into public.areas (user_id, name, color, sort_order) values
+           ('${owner.id}', 'Lavoro', null, 1),
+           ('${owner.id}', 'Faccende', 'red', 2),
+           ('${owner.id}', 'Mia area', null, 3);`,
+        colors,
+      ),
+    ).toEqual(["1|Lavoro||indigo|f", "2|Faccende||red|f", "3|Mia area|||f"]);
+  });
+
+  it("default_areas.sql leaves an existing area without emoji and color as it is", () => {
+    expect(
+      areasAfter(
+        `insert into public.areas (user_id, name, sort_order)
+         values ('${owner.id}', 'Lavoro', 99);`,
+        fromDefaults,
+      ).at(-1),
+    ).toBe("99|Lavoro|||f");
   });
 });
 

@@ -17,7 +17,7 @@ export function PlaceholderPage({
 }) {
   return (
     <>
-      <h1 className="text-2xl font-semibold">{title}</h1>
+      <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
       <Suspense fallback={<p className="text-muted">Caricamento…</p>}>
         <ComingSoon path={path} description={description} />
       </Suspense>

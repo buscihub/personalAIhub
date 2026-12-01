@@ -1,6 +1,7 @@
-// Shared Tailwind classes for the small auth forms of phase 0 (ADR-0007: reuse via components).
-export const inputClass =
-  "w-full rounded-md border border-muted/40 bg-background px-3 py-2 text-base outline-none focus:border-accent";
-export const buttonClass =
-  "w-full rounded-md bg-accent px-3 py-2 font-medium text-white disabled:opacity-60";
-export const labelClass = "flex flex-col gap-1 text-sm";
+// Shared classes of the auth pages (login, second factor, password reset). Fields and buttons are
+// components (components/ui/).
+export const authPageClass =
+  "mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-4 pt-[calc(var(--spacing-safe-top)+2rem)] pb-[calc(var(--spacing-nav-gap)+1.25rem)]";
+// A quiet action: a link, or a button that looks like one. Still 44 px high for the finger.
+export const textActionClass =
+  "inline-flex min-h-11 items-center self-start rounded-lg text-sm font-medium text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
