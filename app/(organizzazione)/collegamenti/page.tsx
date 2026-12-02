@@ -44,11 +44,34 @@ async function Links() {
           ) : (
             <p className="flex min-h-14 flex-1 items-center justify-between gap-3 px-1 py-2">
               <span className="font-medium">{label}</span>{" "}
-              <span className="text-sm text-muted">Non configurato</span>
+              <span className="text-sm text-muted">
+                Non configurato ({diagnose(label)})
+              </span>
             </p>
           )}
         </li>
       ))}
     </ul>
   );
+}
+
+// TEMPORARY (Vercel debugging, 02/12/2026): says why a variable is not used, never its value.
+// Remove once the cause is found.
+const VARIABLES: Record<string, string> = {
+  Allenamento: "NOTION_TRAINING_URL",
+  "Programmi alimentari": "NOTION_NUTRITION_URL",
+};
+
+function diagnose(label: string): string {
+  const name = VARIABLES[label] ?? "?";
+  const value = process.env[name];
+  if (value === undefined) return `${name}: assente`;
+  if (value === "") return `${name}: vuota`;
+  const notes: string[] = [`${value.length} caratteri`];
+  if (value.trim() !== value) notes.push("spazi ai bordi");
+  if (/^["'`]/.test(value.trim())) notes.push("inizia con virgolette");
+  if (value.includes("=") && !value.includes("://")) notes.push("contiene =");
+  const url = URL.parse(value);
+  notes.push(url ? `protocollo ${url.protocol}` : "non è un indirizzo");
+  return `${name}: ${notes.join(", ")}`;
 }
