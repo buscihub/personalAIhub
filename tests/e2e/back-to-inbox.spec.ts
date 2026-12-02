@@ -278,7 +278,8 @@ test("the button is only for what was born from an item and is not over", async 
   await page.goto(`/note/${note}`);
   await expect(backButton(page)).toHaveCount(1);
   await main(page)
-    .getByRole("button", { name: "Archivia", exact: true })
+    .getByRole("group", { name: "Stato" })
+    .getByRole("button", { name: "Archiviata" })
     .click();
   await expect(main(page).getByText("Archiviata")).toBeVisible();
   await expect(backButton(page)).toHaveCount(0);

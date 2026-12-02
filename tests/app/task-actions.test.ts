@@ -51,6 +51,7 @@ const fields = {
   priority: "high",
   due_date: "2026-12-31",
   area_id: AREA,
+  status: "in_progress",
 };
 const values = { ...fields, title: "Ripassare", notes: null };
 const task = { id: ID, title: "Ripassare" };
@@ -110,6 +111,20 @@ describe("createTaskAction", () => {
     });
     expect(repository.createTask).toHaveBeenCalledWith(values);
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("starts a task only as to do or in progress", async () => {
+    for (const status of ["done", "", "archived"]) {
+      expect(
+        await actions.createTaskAction(formData({ ...fields, status })),
+      ).toEqual({ fieldErrors: { status: expect.any(String) } });
+    }
+    const noStatus = formData(fields);
+    noStatus.delete("status");
+    expect(await actions.createTaskAction(noStatus)).toEqual({
+      fieldErrors: { status: expect.any(String) },
+    });
+    expectNoWork();
   });
 
   it("says what is wrong, field by field", async () => {

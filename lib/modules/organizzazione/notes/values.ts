@@ -14,6 +14,12 @@ export type NoteStatus = Note["status"];
 // The values come from the generated types: the database decides them and their order.
 export const NOTE_STATUSES = Constants.public.Enums.note_status;
 
+// What a new note can start as: an archived one would vanish from the list as it is saved.
+export const NEW_NOTE_STATUSES = [
+  "idea",
+  "in_progress",
+] as const satisfies readonly NoteStatus[];
+
 // Record: a value added to the enum without its label does not typecheck.
 export const STATUS_LABELS: Record<NoteStatus, string> = {
   idea: "Idea",

@@ -28,7 +28,7 @@ vi.mock("next/server", async (importOriginal) => ({
 const repository = {
   createNote: vi.fn(),
   updateNote: vi.fn(),
-  archiveNote: vi.fn(),
+  setNoteStatus: vi.fn(),
   deleteNote: vi.fn(),
 };
 vi.mock("@/lib/modules/organizzazione/notes/repository", () => repository);
@@ -50,6 +50,7 @@ const fields = {
   body: "",
   url: "https://example.com",
   area_id: AREA,
+  status: "in_progress",
 };
 const values = { ...fields, title: "Libro", body: null };
 const note = { id: ID, title: "Libro" };
@@ -58,7 +59,7 @@ const note = { id: ID, title: "Libro" };
 const requests = {
   createNoteAction: formData(fields),
   updateNoteAction: formData({ ...fields, id: ID, status: "archived" }),
-  archiveNoteAction: formData({ id: ID }),
+  setNoteStatusAction: formData({ id: ID, status: "archived" }),
   deleteNoteAction: formData({ id: ID }),
 };
 const names = Object.keys(requests) as (keyof typeof requests)[];
@@ -109,6 +110,20 @@ describe("createNoteAction", () => {
     });
     expect(repository.createNote).toHaveBeenCalledWith(values);
     expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("starts a note only as an idea or in progress", async () => {
+    for (const status of ["archived", "", "todo"]) {
+      expect(
+        await actions.createNoteAction(formData({ ...fields, status })),
+      ).toEqual({ fieldErrors: { status: expect.any(String) } });
+    }
+    const noStatus = formData(fields);
+    noStatus.delete("status");
+    expect(await actions.createNoteAction(noStatus)).toEqual({
+      fieldErrors: { status: expect.any(String) },
+    });
+    expectNoWork();
   });
 
   it("says what is wrong, field by field", async () => {
@@ -190,16 +205,24 @@ describe("updateNoteAction", () => {
   });
 });
 
-describe("archiveNoteAction", () => {
-  it("archives the note and refreshes the page", async () => {
-    await actions.archiveNoteAction(requests.archiveNoteAction);
-    expect(repository.archiveNote).toHaveBeenCalledWith(ID);
-    expect(refresh).toHaveBeenCalledOnce();
-  });
+describe("setNoteStatusAction", () => {
+  it.each(["idea", "in_progress", "archived"])(
+    "sets %s and refreshes the page",
+    async (status) => {
+      await actions.setNoteStatusAction(formData({ id: ID, status }));
+      expect(repository.setNoteStatus).toHaveBeenCalledWith(ID, status);
+      expect(refresh).toHaveBeenCalledOnce();
+    },
+  );
 
-  it("writes nothing for an id that is not one", async () => {
-    await actions.archiveNoteAction(formData({ id: "1" }));
-    expect(repository.archiveNote).not.toHaveBeenCalled();
+  it.each<Record<string, string>>([
+    { id: "1", status: "idea" },
+    { id: ID, status: "done" },
+    { id: ID, status: "" },
+    { id: ID },
+  ])("writes nothing for %j", async (fields) => {
+    await actions.setNoteStatusAction(formData(fields));
+    expect(repository.setNoteStatus).not.toHaveBeenCalled();
   });
 });
 

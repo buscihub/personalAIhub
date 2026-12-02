@@ -2,8 +2,8 @@ import { isArchivedArea, type AreaRefusal } from "@/lib/core/areas";
 import { ANY_STATUS, NONE } from "@/lib/core/filters";
 import { FOREIGN_KEY_VIOLATION, databaseFailure } from "@/lib/db/errors";
 import { createSupabaseServerClient } from "@/lib/db/supabase/server";
-import type { NewNote, NoteChanges } from "./schema";
-import type { Note, NoteFilters, NoteSummary } from "./values";
+import type { CreatedNote, NoteChanges } from "./schema";
+import type { Note, NoteFilters, NoteStatus, NoteSummary } from "./values";
 
 // Repository of the notes: the only code that touches the `notes` table (rules 2 and 8). No filter
 // by user here: RLS gives each session its own rows and nothing without aal2 (§3.4). An expected
@@ -46,9 +46,9 @@ export async function getNote(id: string): Promise<Note | null> {
 export type NoteWriteResult =
   { ok: true; note: Note } | { ok: false; reason: AreaRefusal | "not_found" };
 
-// user_id is left to the database (default auth.uid()), as is the status of a new note (idea).
+// user_id is left to the database (default auth.uid()), as is the status when none is given (idea).
 export async function createNote(
-  note: NewNote,
+  note: CreatedNote,
 ): Promise<
   Extract<NoteWriteResult, { ok: true }> | { ok: false; reason: AreaRefusal }
 > {
@@ -87,16 +87,18 @@ export async function updateNote(
   };
 }
 
-// A note that is gone, or already archived, is left as it is. The way back is the status in the
-// form: only the user knows whether it was an idea or in progress.
-export async function archiveNote(id: string): Promise<void> {
+// A note that is gone, or already in that status, is left as it is (updated_at does not move).
+export async function setNoteStatus(
+  id: string,
+  status: NoteStatus,
+): Promise<void> {
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase
     .from("notes")
-    .update({ status: "archived" })
+    .update({ status })
     .eq("id", id)
-    .neq("status", "archived");
-  if (error) throw databaseFailure("notes.archive", error);
+    .neq("status", status);
+  if (error) throw databaseFailure("notes.setStatus", error);
 }
 
 // False if there was nothing to delete.

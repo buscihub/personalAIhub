@@ -7,6 +7,12 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-02 — Correzione di fine fase 1: stato di note e task
+
+- Creazione: le pagine Note e Task fanno scegliere lo stato iniziale (note: Idea o In corso; task: Da fare o In corso; non archiviata né completato). Nuovi `createNoteSchema` e `createTaskSchema` in `lib/modules/organizzazione/{notes,tasks}/schema.ts`; lo smistamento dall'Inbox resta sul predefinito.
+- Pagina della nota (`app/(organizzazione)/note/[id]/page.tsx`): pulsanti Idea / In corso / Archiviata al posto del testo dello stato e del pulsante "Archivia". `archiveNote` e `archiveNoteAction` diventano `setNoteStatus` e `setNoteStatusAction`. Nessuna modifica al database.
+- Test: estesi `tests/app/note-actions.test.ts`, `tests/app/task-actions.test.ts`, `tests/db/notes-repository.test.ts`, `tests/db/tasks-repository.test.ts`, `tests/modules/notes-schema.test.ts`, `tests/modules/tasks-schema.test.ts`, `tests/e2e/notes.spec.ts`, `tests/e2e/tasks.spec.ts`; adattati `tests/e2e/areas.spec.ts`, `tests/e2e/back-to-inbox.spec.ts`. Verificati: `npm run check` 973 test, `test:db` 669, build, E2E 106. Non verificati Safari, Firefox, iPhone.
+
 ## 2026-12-02 — 1.10 Eliminazione delle aree vuote
 
 - Nuova migrazione `supabase/migrations/20261202102742_delete_areas.sql`: grant `delete` e policy `areas_delete_own`. Il rifiuto di un'area usata viene dalla chiave esterna esistente. Non ancora applicata nel cloud.

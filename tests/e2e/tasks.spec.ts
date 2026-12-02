@@ -458,3 +458,22 @@ for (const width of [390, 320]) {
     ).toBe(true);
   });
 }
+
+test("a new task can start in progress, not completed", async ({ page }) => {
+  await signIn(page, "start-status");
+  await page.goto("/task");
+  const form = newForm(page);
+  await form.getByLabel("Nuovo task").fill("Già iniziato");
+  await form.getByText("Stato, area, priorità, scadenza, note").click();
+  const status = form.getByLabel("Stato");
+  await expect(status).toHaveValue("todo");
+  await expect(status.locator("option")).toHaveText(["Da fare", "In corso"]);
+  await status.selectOption({ label: "In corso" });
+  await form.getByRole("button", { name: "Aggiungi" }).click();
+  await expect(
+    form.getByRole("status").filter({ hasText: "Già iniziato" }),
+  ).toBeVisible();
+  await expect(row(page, "Già iniziato")).toContainText("in corso");
+  // The form starts over from the default.
+  await expect(status).toHaveValue("todo");
+});

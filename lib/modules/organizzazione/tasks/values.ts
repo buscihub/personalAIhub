@@ -21,6 +21,12 @@ export type TaskPriority = NonNullable<Task["priority"]>;
 export const TASK_STATUSES = Constants.public.Enums.task_status;
 export const TASK_PRIORITIES = Constants.public.Enums.task_priority;
 
+// What a new task can start as: a completed one would vanish from the list as it is saved.
+export const NEW_TASK_STATUSES = [
+  "todo",
+  "in_progress",
+] as const satisfies readonly TaskStatus[];
+
 // Record: a value added to the enum without its label does not typecheck.
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   todo: "Da fare",

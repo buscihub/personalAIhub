@@ -26,7 +26,7 @@ vi.mock("@/lib/db/supabase/server", () => ({
 }));
 
 const {
-  archiveNote,
+  setNoteStatus,
   countNotesInArea,
   createNote,
   deleteNote,
@@ -122,6 +122,11 @@ describe("create and read", () => {
     expect(await create(fields)).toMatchObject(fields);
   });
 
+  it("creates a note in progress, when the form says so", async () => {
+    const result = await createNote({ ...newNote(), status: "in_progress" });
+    expect(result.ok && result.note.status).toBe("in_progress");
+  });
+
   it("gives null for an id that does not exist", async () => {
     expect(await getNote(NO_ONE)).toBeNull();
   });
@@ -182,25 +187,39 @@ describe("update", () => {
   });
 });
 
-describe("archive", () => {
+describe("status", () => {
   it("archives, and leaves alone what is already archived", async () => {
     const { id } = await create();
-    await archiveNote(id);
+    await setNoteStatus(id, "archived");
     const archived = await getNote(id);
     expect(archived?.status).toBe("archived");
-    await archiveNote(id);
+    await setNoteStatus(id, "archived");
     expect(await getNote(id)).toEqual(archived);
   });
 
   it("does nothing for a note that is gone", async () => {
-    await expect(archiveNote(NO_ONE)).resolves.toBeUndefined();
+    await expect(setNoteStatus(NO_ONE, "archived")).resolves.toBeUndefined();
   });
 
   it("is undone by the status", async () => {
     const { id } = await create();
-    await archiveNote(id);
+    await setNoteStatus(id, "archived");
     await updateNote(id, { ...newNote(), status: "in_progress" });
     expect(await titles()).toEqual(["Libro"]);
+  });
+
+  it("goes to any status and back, touching nothing else", async () => {
+    const { id } = await create({ body: "testo", url: "https://example.com" });
+    const before = await getNote(id);
+    for (const status of ["in_progress", "archived", "idea"] as const) {
+      await setNoteStatus(id, status);
+      const after = await getNote(id);
+      expect(after).toEqual({
+        ...before,
+        status,
+        updated_at: after?.updated_at,
+      });
+    }
   });
 });
 
@@ -219,7 +238,7 @@ describe("countNotesInArea", () => {
   it("counts the notes of an area, archived ones included, only the user's", async () => {
     await create({ area_id: studio });
     const old = await create({ area_id: studio });
-    await archiveNote(old.id);
+    await setNoteStatus(old.id, "archived");
     await create({ area_id: lavoro });
     expect(await countNotesInArea(studio)).toBe(2);
     expect(await countNotesInArea(archivedArea)).toBe(0);
@@ -254,7 +273,7 @@ describe("list", () => {
       status: "in_progress",
     });
     const archived = await create({ title: "archiviata" });
-    await archiveNote(archived.id);
+    await setNoteStatus(archived.id, "archived");
 
     expect(await titles()).toEqual(["in corso", "idea"]);
     expect(await titles({ status: "idea" })).toEqual(["idea"]);
@@ -270,7 +289,7 @@ describe("list", () => {
   it("filters by area, also by its absence, together with the status", async () => {
     await create({ title: "studio", area_id: studio });
     const old = await create({ title: "studio, vecchia", area_id: studio });
-    await archiveNote(old.id);
+    await setNoteStatus(old.id, "archived");
     await create({ title: "lavoro", area_id: lavoro });
     await create({ title: "senza area" });
 
@@ -319,7 +338,7 @@ describe("an archived area", () => {
       ok: true,
       note: changes(archivedArea),
     });
-    await archiveNote(id);
+    await setNoteStatus(id, "archived");
     expect(await getNote(id)).toMatchObject({
       status: "archived",
       area_id: archivedArea,
@@ -346,7 +365,7 @@ describe("other sessions", () => {
     expect(
       await updateNote(note.id, { ...newNote(), status: "archived" }),
     ).toMatchObject({ reason: "not_found" });
-    await archiveNote(note.id);
+    await setNoteStatus(note.id, "archived");
     expect(await deleteNote(note.id)).toBe(false);
     session = owner;
     expect(await getNote(note.id)).toEqual(note);
@@ -361,7 +380,7 @@ describe("other sessions", () => {
     expect(
       await updateNote(note.id, { ...newNote(), status: "archived" }),
     ).toMatchObject({ reason: "not_found" });
-    await archiveNote(note.id);
+    await setNoteStatus(note.id, "archived");
     expect(await deleteNote(note.id)).toBe(false);
     session = owner;
     expect(await getNote(note.id)).toEqual(note);

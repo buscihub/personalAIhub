@@ -9,14 +9,15 @@ import { fieldErrors, idSchema } from "@/lib/core/form-schema";
 import { NOTES_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
 import {
-  archiveNote,
   createNote,
   deleteNote,
+  setNoteStatus,
   updateNote,
 } from "@/lib/modules/organizzazione/notes/repository";
 import {
-  newNoteSchema,
+  createNoteSchema,
   noteChangesSchema,
+  noteStatusSchema,
   type NoteChanges,
 } from "@/lib/modules/organizzazione/notes/schema";
 import { GONE_MESSAGE } from "./messages";
@@ -31,7 +32,7 @@ export async function createNoteAction(
 ): Promise<NoteFormState> {
   await requireAal2(NOTES_PATH);
 
-  const input = newNoteSchema.safeParse(Object.fromEntries(formData));
+  const input = createNoteSchema.safeParse(Object.fromEntries(formData));
   if (!input.success) return { fieldErrors: fieldErrors(input.error) };
 
   const result = await createNote(input.data);
@@ -61,12 +62,12 @@ export async function updateNoteAction(
   return { saved: { id: result.note.id, title: result.note.title } };
 }
 
-// Nothing to say back: the page shows the result.
-export async function archiveNoteAction(formData: FormData): Promise<void> {
+// Behind the status buttons of a note's page. Nothing to say back: the page shows the result.
+export async function setNoteStatusAction(formData: FormData): Promise<void> {
   await requireAal2(NOTES_PATH);
 
-  const id = idSchema.safeParse(formData.get("id"));
-  if (id.success) await archiveNote(id.data);
+  const input = noteStatusSchema.safeParse(Object.fromEntries(formData));
+  if (input.success) await setNoteStatus(input.data.id, input.data.status);
   refresh();
 }
 

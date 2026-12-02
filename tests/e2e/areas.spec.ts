@@ -99,7 +99,9 @@ async function openTasks(page: Page, query = "") {
 }
 
 const taskAreas = async (page: Page) => {
-  await taskForm(page).getByText("Area, priorità, scadenza, note").click();
+  await taskForm(page)
+    .getByText("Stato, area, priorità, scadenza, note")
+    .click();
   const field = taskForm(page).getByLabel("Area");
   await expect(field).toBeVisible();
   return field.getByRole("option");

@@ -12,6 +12,7 @@ import {
 } from "@/lib/core/form-schema";
 import {
   FILTER_PARAMS,
+  NEW_TASK_STATUSES,
   TASK_PRIORITIES,
   TASK_STATUSES,
   type TaskFilters,
@@ -39,7 +40,16 @@ export const taskChangesSchema = newTaskSchema.extend({
   status: z.enum(TASK_STATUSES, choiceError),
 });
 
+// The form of the Tasks page also chooses how the task starts. newTaskSchema alone is also what
+// the Inbox sends when it makes a task: there the status is the default (todo).
+export const createTaskSchema = newTaskSchema.extend({
+  status: z.enum(NEW_TASK_STATUSES, choiceError),
+});
+
 export type NewTask = z.infer<typeof newTaskSchema>;
+export type CreatedTask = NewTask & {
+  status?: (typeof NEW_TASK_STATUSES)[number];
+};
 export type TaskChanges = z.infer<typeof taskChangesSchema>;
 
 // The check of a list row: the state to set, not "toggle".

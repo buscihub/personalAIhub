@@ -137,6 +137,11 @@ describe("create and read", () => {
     expect(await getTask(task.id)).toEqual(task);
   });
 
+  it("creates a task in progress, when the form says so", async () => {
+    const result = await createTask({ ...newTask(), status: "in_progress" });
+    expect(result.ok && result.task.status).toBe("in_progress");
+  });
+
   it("creates a task with every field", async () => {
     const fields = newTask({
       notes: "Capitolo 3\nEsercizi",

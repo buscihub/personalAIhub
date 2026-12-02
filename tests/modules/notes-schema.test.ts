@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fieldErrors } from "@/lib/core/form-schema";
 import {
+  createNoteSchema,
   newNoteSchema,
   noteChangesSchema,
   parseNoteFilters,
@@ -140,5 +141,19 @@ describe("parseNoteFilters", () => {
     expect(
       Object.values(parseNoteFilters(searchParams)).filter(Boolean),
     ).toEqual([]);
+  });
+});
+
+describe("createNoteSchema", () => {
+  it.each(["idea", "in_progress"])("starts as %s", (status) => {
+    expect(createNoteSchema.parse(form({ status })).status).toBe(status);
+  });
+
+  it.each(["archived", "", "x"])("refuses %j", (status) => {
+    expect(createNoteSchema.safeParse(form({ status })).success).toBe(false);
+  });
+
+  it("needs the status: the form always sends it", () => {
+    expect(createNoteSchema.safeParse(form()).success).toBe(false);
   });
 });

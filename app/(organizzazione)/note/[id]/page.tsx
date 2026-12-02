@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { textActionClass } from "@/components/forms/styles";
 import { Markdown } from "@/components/ui/markdown";
 import { AreaBadge } from "@/components/ui/area-badge";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ExternalLink } from "@/components/ui/external-link";
 import { listAreas } from "@/lib/core/areas";
@@ -14,15 +14,18 @@ import { NOTES_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
 import { isFromInbox } from "@/lib/modules/organizzazione/inbox/repository";
 import { getNote } from "@/lib/modules/organizzazione/notes/repository";
-import { STATUS_LABELS } from "@/lib/modules/organizzazione/notes/values";
+import {
+  NOTE_STATUSES,
+  STATUS_LABELS,
+} from "@/lib/modules/organizzazione/notes/values";
 import { returnNoteToInboxAction } from "../../inbox/actions";
-import { archiveNoteAction, deleteNoteAction } from "../actions";
+import { deleteNoteAction, setNoteStatusAction } from "../actions";
 
 // Fixed title: the one of the note is personal, and the metadata would need its own session check.
 export const metadata: Metadata = { title: "Nota · Hub personale" };
 
-// The note as it reads. Editing has its own page: "Archivia" saves and renders again, and next to
-// the form it would throw away a text being written.
+// The note as it reads. Editing has its own page: a status button saves and renders again, and
+// next to the form it would throw away a text being written.
 export default function NoteDetailPage({ params }: PageProps<"/note/[id]">) {
   return (
     <>
@@ -58,10 +61,36 @@ async function NoteDetail({ params }: Pick<PageProps<"/note/[id]">, "params">) {
       <h1 className="text-3xl font-bold tracking-tight wrap-break-word">
         {note.title}
       </h1>
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-sm text-muted">{STATUS_LABELS[note.status]}</span>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        {/* One form, one button per status: the button used says which (its name and value). */}
+        <form action={setNoteStatusAction}>
+          <input type="hidden" name="id" value={note.id} />
+          <div
+            role="group"
+            aria-label="Stato"
+            className="inline-flex rounded-full border border-border p-0.5"
+          >
+            {NOTE_STATUSES.map((status) => {
+              const current = status === note.status;
+              return (
+                // The current one is pressed and does nothing: a screen reader says which it is.
+                <button
+                  key={status}
+                  type="submit"
+                  name="status"
+                  value={status}
+                  aria-pressed={current}
+                  disabled={current}
+                  className="min-h-10 rounded-full px-4 text-sm text-muted not-disabled:hover:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-on-accent"
+                >
+                  {STATUS_LABELS[status]}
+                </button>
+              );
+            })}
+          </div>
+        </form>
         {area && <AreaBadge {...area} />}
-      </p>
+      </div>
       {note.url && (
         <ExternalLink
           href={note.url}
@@ -84,14 +113,6 @@ async function NoteDetail({ params }: Pick<PageProps<"/note/[id]">, "params">) {
         >
           Modifica
         </ButtonLink>
-        {note.status !== "archived" && (
-          <form action={archiveNoteAction}>
-            <input type="hidden" name="id" value={note.id} />
-            <Button type="submit" variant="secondary">
-              Archivia
-            </Button>
-          </form>
-        )}
         {fromInbox && note.status !== "archived" && (
           <ConfirmDialog
             triggerLabel="Riporta in Inbox"

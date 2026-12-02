@@ -90,7 +90,12 @@ for (const { name, use } of [
 
       const form = newForm(page);
       await form.getByLabel("Nuova nota").fill("Appunti di storia");
-      await form.getByText("Area, link, testo").click();
+      await form.getByText("Stato, area, link, testo").click();
+      // A new note starts as an idea; archived is not offered.
+      const startAs = form.getByLabel("Stato");
+      await expect(startAs).toHaveValue("idea");
+      await expect(startAs.locator("option")).toHaveText(["Idea", "In corso"]);
+      await startAs.selectOption({ label: "In corso" });
       await form.getByLabel("Area").selectOption({ label: "📚 Studio" });
       await form
         .getByLabel("Testo (Markdown)")
@@ -117,6 +122,10 @@ for (const { name, use } of [
       // Formatted.
       await expect(noteTitle(page, "Appunti di storia")).toBeVisible();
       const main = page.getByRole("main");
+      const status = main.getByRole("group", { name: "Stato" });
+      await expect(status.getByRole("button", { pressed: true })).toHaveText(
+        "In corso",
+      );
       await expect(main.getByRole("heading", { name: "Roma" })).toBeVisible();
       await expect(main.locator("strong", { hasText: "impero" })).toBeVisible();
       await expect(main.getByRole("listitem")).toHaveText(["uno", "due"]);
@@ -147,17 +156,26 @@ for (const { name, use } of [
         page.getByText("In corso").filter({ visible: true }),
       ).toHaveCount(1);
 
-      // Archived: out of the list, unless asked for.
-      await page.getByRole("button", { name: "Archivia" }).click();
-      await expect(page.getByRole("button", { name: "Archivia" })).toHaveCount(
-        0,
+      // Archived from the page: out of the list, unless asked for.
+      await status.getByRole("button", { name: "Archiviata" }).click();
+      await expect(status.getByRole("button", { pressed: true })).toHaveText(
+        "Archiviata",
       );
+      await expect(status.getByRole("button", { pressed: false })).toHaveText([
+        "Idea",
+        "In corso",
+      ]);
       await page.getByRole("link", { name: "Tutte le note" }).click();
       await expect(page.getByText("Nessuna nota da mostrare.")).toBeVisible();
       await page.goto("/note?stato=archived");
       await expect(row(page, "Appunti di Roma")).toContainText("archiviata");
 
-      // The status brings it back.
+      // The status brings it back, from the page as from the form.
+      await page.goto(noteUrl);
+      await status.getByRole("button", { name: "In corso" }).click();
+      await expect(status.getByRole("button", { pressed: true })).toHaveText(
+        "In corso",
+      );
       await page.goto(`${noteUrl}/modifica`);
       await edit.getByLabel("Stato").selectOption({ label: "Idea" });
       await save(page);
@@ -315,7 +333,7 @@ test("the text written while a new note is being saved is not emptied", async ({
   await signIn(page, "typing");
   await page.goto("/note");
   const form = newForm(page);
-  await form.getByText("Area, link, testo").click();
+  await form.getByText("Stato, area, link, testo").click();
   await form.getByLabel("Nuova nota").fill("Storia");
 
   // The answer of the action waits until the test has written something more.

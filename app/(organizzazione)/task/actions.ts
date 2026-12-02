@@ -15,7 +15,7 @@ import {
   updateTask,
 } from "@/lib/modules/organizzazione/tasks/repository";
 import {
-  newTaskSchema,
+  createTaskSchema,
   taskChangesSchema,
   taskCheckSchema,
   type TaskChanges,
@@ -33,7 +33,7 @@ export async function createTaskAction(
 ): Promise<TaskFormState> {
   await requireAal2(TASKS_PATH);
 
-  const input = newTaskSchema.safeParse(Object.fromEntries(formData));
+  const input = createTaskSchema.safeParse(Object.fromEntries(formData));
   if (!input.success) return { fieldErrors: fieldErrors(input.error) };
 
   const result = await createTask(input.data);

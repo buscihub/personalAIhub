@@ -3,7 +3,7 @@ import { ANY_STATUS, NONE } from "@/lib/core/filters";
 import type { RomeDate } from "@/lib/core/time";
 import { FOREIGN_KEY_VIOLATION, databaseFailure } from "@/lib/db/errors";
 import { createSupabaseServerClient } from "@/lib/db/supabase/server";
-import type { NewTask, TaskChanges } from "./schema";
+import type { CreatedTask, TaskChanges } from "./schema";
 import type { Task, TaskFilters } from "./values";
 
 // Repository of the tasks: the only code that touches the `tasks` table (rules 2 and 8). No filter
@@ -58,9 +58,9 @@ export async function getTask(id: string): Promise<Task | null> {
 export type TaskWriteResult =
   { ok: true; task: Task } | { ok: false; reason: AreaRefusal | "not_found" };
 
-// user_id is left to the database (default auth.uid()).
+// user_id is left to the database (default auth.uid()), as is the status when none is given (todo).
 export async function createTask(
-  task: NewTask,
+  task: CreatedTask,
 ): Promise<
   Extract<TaskWriteResult, { ok: true }> | { ok: false; reason: AreaRefusal }
 > {

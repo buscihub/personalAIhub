@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fieldErrors, idSchema } from "@/lib/core/form-schema";
 import {
+  createTaskSchema,
   newTaskSchema,
   parseTaskFilters,
   taskChangesSchema,
@@ -154,5 +155,19 @@ describe("parseTaskFilters", () => {
     expect(
       Object.values(parseTaskFilters(searchParams)).filter(Boolean),
     ).toEqual([]);
+  });
+});
+
+describe("createTaskSchema", () => {
+  it.each(["todo", "in_progress"])("starts as %s", (status) => {
+    expect(createTaskSchema.parse(form({ status })).status).toBe(status);
+  });
+
+  it.each(["done", "", "x"])("refuses %j", (status) => {
+    expect(createTaskSchema.safeParse(form({ status })).success).toBe(false);
+  });
+
+  it("needs the status: the form always sends it", () => {
+    expect(createTaskSchema.safeParse(form()).success).toBe(false);
   });
 });
