@@ -12,7 +12,7 @@ import {
 } from "@/lib/core/form-schema";
 import {
   FILTER_PARAMS,
-  NEW_NOTE_STATUSES,
+  NOTE_KINDS,
   NOTE_STATUSES,
   type NoteFilters,
 } from "./values";
@@ -46,20 +46,19 @@ export const newNoteSchema = z.object({
   area_id: areaIdSchema,
 });
 
-export const noteChangesSchema = newNoteSchema.extend({
+const kindSchema = z.enum(NOTE_KINDS, choiceError);
+
+// The form of the Notes page also chooses the kind. newNoteSchema alone is also what the Inbox
+// sends when it makes a note: there the kind is the default of the database (note). A new note is
+// always active.
+export const createNoteSchema = newNoteSchema.extend({ kind: kindSchema });
+
+export const noteChangesSchema = createNoteSchema.extend({
   status: z.enum(NOTE_STATUSES, choiceError),
 });
 
-// The form of the Notes page also chooses how the note starts. newNoteSchema alone is also what
-// the Inbox sends when it makes a note: there the status is the default (idea).
-export const createNoteSchema = newNoteSchema.extend({
-  status: z.enum(NEW_NOTE_STATUSES, choiceError),
-});
-
 export type NewNote = z.infer<typeof newNoteSchema>;
-export type CreatedNote = NewNote & {
-  status?: (typeof NEW_NOTE_STATUSES)[number];
-};
+export type CreatedNote = NewNote & { kind?: z.infer<typeof kindSchema> };
 export type NoteChanges = z.infer<typeof noteChangesSchema>;
 
 // The status buttons of a note's page: the status to set, not "next".
@@ -70,6 +69,7 @@ export const noteStatusSchema = z.object({
 
 const filtersSchema = z.object({
   area: areaFilterSchema,
+  kind: filter(kindSchema),
   status: filter(z.enum([...NOTE_STATUSES, ANY_STATUS])),
 });
 
@@ -78,6 +78,7 @@ export function parseNoteFilters(
 ): NoteFilters {
   return filtersSchema.parse({
     area: searchParams[FILTER_PARAMS.area],
+    kind: searchParams[FILTER_PARAMS.kind],
     status: searchParams[FILTER_PARAMS.status],
   });
 }

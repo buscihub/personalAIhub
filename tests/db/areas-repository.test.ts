@@ -117,7 +117,7 @@ describe("delete", () => {
         .insert({
           title: `N${i}`,
           area_id: areaId,
-          status: i ? "idea" : "archived",
+          status: i ? "active" : "archived",
         })
         .throwOnError();
   }

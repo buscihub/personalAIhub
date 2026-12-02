@@ -195,7 +195,8 @@ dell'import da Notion (fase 4, D13).
 |---|---|---|
 | title, body | text | titolo obbligatorio e non vuoto; body facoltativo, in Markdown |
 | url | text, nullable | ex campo Link; solo `http` e `https` |
-| status | enum | idea (predefinito), in_progress, archived |
+| kind | enum | idea, resource, note (predefinito): Idea, Risorsa, Appunto ([ADR-0014](adr/0014-tipo-e-stato-delle-note.md)) |
+| status | enum | active (predefinito), archived |
 | area_id | fk areas, nullable | |
 
 **events** — appuntamenti, ex task con "Da calendarizzare = Yes" (fase 3)
@@ -397,7 +398,8 @@ verificato.
 - [x] 1.8 Design, **subito dopo 1.1**: mockup in un file locale (dati inventati), scelta di una direzione, token in `app/globals.css`, tavolozza e colori delle 7 aree, componenti base, ADR
 - [x] 1.9 "Riporta in Inbox" dal task o dalla nota nati da una voce (non completati né archiviati), con conferma: trigger sulle voci smistate e funzioni transazionali
 - [x] 1.10 Eliminazione di un'area non usata da task e note (con conferma); se è usata, l'app dice quanti task e note la usano; migrazione nuova (ADR-0013)
-- **Ordine:** 1.1 → 1.8 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.9 → 1.10.
+- [x] 1.11 Tipo delle note (Idea, Risorsa, Appunto) separato dallo stato (Attiva, Archiviata): migrazione nuova, filtro per tipo, pulsanti di stato nella pagina della nota (ADR-0014)
+- **Ordine:** 1.1 → 1.8 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.9 → 1.10 → 1.11.
 - **Uscita:** una giornata intera gestita solo dall'app (cattura, smistamento manuale, completamento).
 
 **Fase 2 · Cattura e PWA**
@@ -477,6 +479,7 @@ routine, collegamento con i giorni di allenamento, strumenti per l'assistente.
 | [0011](adr/0011-smistamento-transazionale.md) | Smistamento dell'Inbox in un'unica transazione, con annullamento | Funzioni Postgres `security invoker`: smistare crea l'elemento e segna la voce, "Riporta in Inbox" lo elimina e riapre la voce; un trigger protegge le smistate |
 | [0012](adr/0012-direzione-visiva.md) | Direzione visiva "Vetro notturno" | Un solo accento ciano su blu profondo, vetro solo sopra il contenuto con ripiego opaco, tavolozza di 12 colori per le aree, menu "Altro" in alto, niente shadcn/ui in fase 1 |
 | [0013](adr/0013-eliminazione-aree-vuote.md) | Eliminazione delle aree solo se vuote | Policy e permesso di delete su `areas`; un'area usata da task o note la rifiuta la chiave esterna, l'app conta e spiega; l'archiviazione resta |
+| [0014](adr/0014-tipo-e-stato-delle-note.md) | Tipo e stato delle note separati | `kind` (Idea, Risorsa, Appunto) e `status` ridotto ad Attiva/Archiviata; migrazione nuova, righe esistenti → Idea attiva |
 
 ## 7. Domande aperte
 

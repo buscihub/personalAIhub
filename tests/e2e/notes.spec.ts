@@ -30,7 +30,8 @@ async function seedNote(
     body?: string;
     url?: string;
     area_id?: string;
-    status?: "in_progress" | "archived";
+    kind?: "idea" | "resource" | "note";
+    status?: "archived";
   },
 ) {
   const { data, error } = await adminClient()
@@ -90,12 +91,17 @@ for (const { name, use } of [
 
       const form = newForm(page);
       await form.getByLabel("Nuova nota").fill("Appunti di storia");
-      await form.getByText("Stato, area, link, testo").click();
-      // A new note starts as an idea; archived is not offered.
-      const startAs = form.getByLabel("Stato");
-      await expect(startAs).toHaveValue("idea");
-      await expect(startAs.locator("option")).toHaveText(["Idea", "In corso"]);
-      await startAs.selectOption({ label: "In corso" });
+      await form.getByText("Tipo, area, link, testo").click();
+      // A new note is an Appunto unless chosen otherwise; there is no status to choose.
+      const kind = form.getByLabel("Tipo");
+      await expect(kind).toHaveValue("note");
+      await expect(kind.locator("option")).toHaveText([
+        "Idea",
+        "Risorsa",
+        "Appunto",
+      ]);
+      await expect(form.getByLabel("Stato")).toHaveCount(0);
+      await kind.selectOption({ label: "Risorsa" });
       await form.getByLabel("Area").selectOption({ label: "📚 Studio" });
       await form
         .getByLabel("Testo (Markdown)")
@@ -115,6 +121,7 @@ for (const { name, use } of [
       await expect(form.getByLabel("Testo (Markdown)")).toHaveValue("");
 
       await expect(row(page, "Appunti di storia")).toContainText("Studio");
+      await expect(row(page, "Appunti di storia")).toContainText("risorsa");
       await row(page, "Appunti di storia").getByRole("link").click();
       await expect(page).toHaveURL(/\/note\/[0-9a-f-]{36}$/);
       const noteUrl = page.url();
@@ -124,8 +131,11 @@ for (const { name, use } of [
       const main = page.getByRole("main");
       const status = main.getByRole("group", { name: "Stato" });
       await expect(status.getByRole("button", { pressed: true })).toHaveText(
-        "In corso",
+        "Attiva",
       );
+      await expect(
+        main.getByText("Risorsa", { exact: true }).filter({ visible: true }),
+      ).toHaveCount(1);
       await expect(main.getByRole("heading", { name: "Roma" })).toBeVisible();
       await expect(main.locator("strong", { hasText: "impero" })).toBeVisible();
       await expect(main.getByRole("listitem")).toHaveText(["uno", "due"]);
@@ -141,7 +151,9 @@ for (const { name, use } of [
         "## Roma\n\nUn **impero**\n\n- uno\n- due",
       );
       await edit.getByLabel("Titolo").fill("Appunti di Roma");
-      await edit.getByLabel("Stato").selectOption({ label: "In corso" });
+      await expect(edit.getByLabel("Tipo")).toHaveValue("resource");
+      await expect(edit.getByLabel("Stato")).toHaveValue("active");
+      await edit.getByLabel("Tipo").selectOption({ label: "Idea" });
       await edit.getByLabel("Area").selectOption({ label: "Senza area" });
       await edit.getByLabel("Link").fill("");
       await edit.getByLabel("Testo (Markdown)").fill("Solo *questo*");
@@ -153,7 +165,7 @@ for (const { name, use } of [
       await expect(main.locator("em", { hasText: "questo" })).toBeVisible();
       await expect(url).toHaveCount(0);
       await expect(
-        page.getByText("In corso").filter({ visible: true }),
+        main.getByText("Idea", { exact: true }).filter({ visible: true }),
       ).toHaveCount(1);
 
       // Archived from the page: out of the list, unless asked for.
@@ -162,23 +174,25 @@ for (const { name, use } of [
         "Archiviata",
       );
       await expect(status.getByRole("button", { pressed: false })).toHaveText([
-        "Idea",
-        "In corso",
+        "Attiva",
       ]);
       await page.getByRole("link", { name: "Tutte le note" }).click();
       await expect(page.getByText("Nessuna nota da mostrare.")).toBeVisible();
       await page.goto("/note?stato=archived");
       await expect(row(page, "Appunti di Roma")).toContainText("archiviata");
 
-      // The status brings it back, from the page as from the form.
-      await page.goto(noteUrl);
-      await status.getByRole("button", { name: "In corso" }).click();
-      await expect(status.getByRole("button", { pressed: true })).toHaveText(
-        "In corso",
-      );
+      // The status brings it back, from the form as from the page.
       await page.goto(`${noteUrl}/modifica`);
-      await edit.getByLabel("Stato").selectOption({ label: "Idea" });
+      await edit.getByLabel("Stato").selectOption({ label: "Attiva" });
       await save(page);
+      await page.goto("/note");
+      await expect(row(page, "Appunti di Roma")).toBeVisible();
+      await page.goto(noteUrl);
+      await status.getByRole("button", { name: "Archiviata" }).click();
+      await status.getByRole("button", { name: "Attiva" }).click();
+      await expect(status.getByRole("button", { pressed: true })).toHaveText(
+        "Attiva",
+      );
       await page.goto("/note");
       await expect(row(page, "Appunti di Roma")).toBeVisible();
 
@@ -255,7 +269,7 @@ test("filters: in the URL, archived hidden by default", async ({ page }) => {
     area_id: studio,
     status: "archived",
   });
-  await seedNote(user, { title: "Ricetta", status: "in_progress" });
+  await seedNote(user, { title: "Ricetta", kind: "resource" });
 
   await page.goto("/note");
   await expect(list(page).getByRole("listitem")).toHaveCount(2);
@@ -273,12 +287,17 @@ test("filters: in the URL, archived hidden by default", async ({ page }) => {
 
   await filter("Filtra per area", "Senza area");
   await expect(list(page).getByRole("listitem")).toHaveCount(1);
-  await expect(row(page, "Ricetta")).toContainText("in corso");
+  await expect(row(page, "Ricetta")).toContainText("risorsa");
   expect(new URL(page.url()).searchParams.get("area")).toBe("none");
 
   await filter("Filtra per area", "📚 Studio");
   await expect(row(page, "Ricetta")).toHaveCount(0);
   await expect(row(page, "Storia")).toBeVisible();
+  await filter("Filtra per tipo", "Risorsa");
+  await expect(list(page).getByRole("listitem")).toHaveCount(0);
+  await filter("Filtra per tipo", "Appunto");
+  await expect(row(page, "Storia")).toBeVisible();
+  await filter("Filtra per tipo", "Tutti i tipi");
   await filter("Filtra per stato", "Archiviata");
   await expect(row(page, "Vecchia")).toBeVisible();
   await expect(list(page).getByRole("listitem")).toHaveCount(1);
@@ -333,7 +352,7 @@ test("the text written while a new note is being saved is not emptied", async ({
   await signIn(page, "typing");
   await page.goto("/note");
   const form = newForm(page);
-  await form.getByText("Stato, area, link, testo").click();
+  await form.getByText("Tipo, area, link, testo").click();
   await form.getByLabel("Nuova nota").fill("Storia");
 
   // The answer of the action waits until the test has written something more.

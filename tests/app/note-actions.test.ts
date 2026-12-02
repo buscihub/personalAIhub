@@ -50,7 +50,7 @@ const fields = {
   body: "",
   url: "https://example.com",
   area_id: AREA,
-  status: "in_progress",
+  kind: "resource",
 };
 const values = { ...fields, title: "Libro", body: null };
 const note = { id: ID, title: "Libro" };
@@ -112,18 +112,23 @@ describe("createNoteAction", () => {
     expect(refresh).toHaveBeenCalledOnce();
   });
 
-  it("starts a note only as an idea or in progress", async () => {
-    for (const status of ["archived", "", "todo"]) {
+  it("needs a kind of the notes", async () => {
+    for (const kind of ["archived", "", "todo"]) {
       expect(
-        await actions.createNoteAction(formData({ ...fields, status })),
-      ).toEqual({ fieldErrors: { status: expect.any(String) } });
+        await actions.createNoteAction(formData({ ...fields, kind })),
+      ).toEqual({ fieldErrors: { kind: expect.any(String) } });
     }
-    const noStatus = formData(fields);
-    noStatus.delete("status");
-    expect(await actions.createNoteAction(noStatus)).toEqual({
-      fieldErrors: { status: expect.any(String) },
+    const noKind = formData(fields);
+    noKind.delete("kind");
+    expect(await actions.createNoteAction(noKind)).toEqual({
+      fieldErrors: { kind: expect.any(String) },
     });
     expectNoWork();
+  });
+
+  it("always starts a note active: a status sent along is ignored", async () => {
+    await actions.createNoteAction(formData({ ...fields, status: "archived" }));
+    expect(repository.createNote).toHaveBeenCalledWith(values);
   });
 
   it("says what is wrong, field by field", async () => {
@@ -206,7 +211,7 @@ describe("updateNoteAction", () => {
 });
 
 describe("setNoteStatusAction", () => {
-  it.each(["idea", "in_progress", "archived"])(
+  it.each(["active", "archived"])(
     "sets %s and refreshes the page",
     async (status) => {
       await actions.setNoteStatusAction(formData({ id: ID, status }));
@@ -216,7 +221,8 @@ describe("setNoteStatusAction", () => {
   );
 
   it.each<Record<string, string>>([
-    { id: "1", status: "idea" },
+    { id: "1", status: "active" },
+    { id: ID, status: "idea" },
     { id: ID, status: "done" },
     { id: ID, status: "" },
     { id: ID },

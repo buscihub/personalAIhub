@@ -15,6 +15,7 @@ import { requireAal2 } from "@/lib/core/session";
 import { isFromInbox } from "@/lib/modules/organizzazione/inbox/repository";
 import { getNote } from "@/lib/modules/organizzazione/notes/repository";
 import {
+  KIND_LABELS,
   NOTE_STATUSES,
   STATUS_LABELS,
 } from "@/lib/modules/organizzazione/notes/values";
@@ -89,6 +90,7 @@ async function NoteDetail({ params }: Pick<PageProps<"/note/[id]">, "params">) {
             })}
           </div>
         </form>
+        <span className="text-sm text-muted">{KIND_LABELS[note.kind]}</span>
         {area && <AreaBadge {...area} />}
       </div>
       {note.url && (

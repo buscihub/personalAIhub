@@ -292,7 +292,8 @@ describe("sort_inbox_item_to_note", () => {
       title: "Lista",
       body: "# Film",
       url: "https://example.com",
-      status: "idea",
+      kind: "note",
+      status: "active",
       area_id: ownerAreaId,
     });
     expect(await ownerItem()).toMatchObject({
@@ -874,7 +875,7 @@ describe.each([
         .from("notes")
         .update({
           status: (
-            { end: "archived", open: "idea", progress: "in_progress" } as const
+            { end: "archived", open: "active", progress: "active" } as const
           )[status],
         })
         .eq("id", id)

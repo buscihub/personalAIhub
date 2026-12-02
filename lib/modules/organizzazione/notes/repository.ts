@@ -9,18 +9,20 @@ import type { Note, NoteFilters, NoteStatus, NoteSummary } from "./values";
 // by user here: RLS gives each session its own rows and nothing without aal2 (§3.4). An expected
 // refusal is a result; anything else throws.
 
-const COLUMNS = "id, title, body, url, status, area_id, updated_at";
+const COLUMNS = "id, title, body, url, kind, status, area_id, updated_at";
 
 // Last change first; the id makes the order stable.
 export async function listNotes(
   filters: NoteFilters = {},
 ): Promise<NoteSummary[]> {
   const supabase = await createSupabaseServerClient();
-  let query = supabase.from("notes").select("id, title, status, area_id");
+  let query = supabase.from("notes").select("id, title, kind, status, area_id");
 
   if (filters.status === undefined) query = query.neq("status", "archived");
   else if (filters.status !== ANY_STATUS)
     query = query.eq("status", filters.status);
+
+  if (filters.kind) query = query.eq("kind", filters.kind);
 
   if (filters.area === NONE) query = query.is("area_id", null);
   else if (filters.area) query = query.eq("area_id", filters.area);
@@ -46,7 +48,8 @@ export async function getNote(id: string): Promise<Note | null> {
 export type NoteWriteResult =
   { ok: true; note: Note } | { ok: false; reason: AreaRefusal | "not_found" };
 
-// user_id is left to the database (default auth.uid()), as is the status when none is given (idea).
+// user_id is left to the database (default auth.uid()), as are the status (active) and the kind
+// when none is given (note).
 export async function createNote(
   note: CreatedNote,
 ): Promise<

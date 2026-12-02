@@ -7,6 +7,13 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-02 — 1.11 Tipo delle note separato dallo stato
+
+- Nuova migrazione `supabase/migrations/20261202181737_note_kind.sql`: enum `note_kind` (idea, resource, note) e colonna `notes.kind` (predefinito `note`); `note_status` ridotto ad `active` e `archived`. Le note esistenti diventano Idea attive (o archiviate), senza cambiare `updated_at`. Non ancora applicata nel cloud. `lib/db/database.types.ts` rigenerato.
+- ADR-0014; §3.3 e §5.1 del design doc aggiornati.
+- Note (`lib/modules/organizzazione/notes/`, `app/(organizzazione)/note/`): tipo scelto alla creazione e nel modulo di modifica (Idea, Risorsa, Appunto); una nota nuova nasce attiva; pulsanti Attiva / Archiviata nella pagina della nota, con il tipo accanto; filtro per tipo (`?tipo=`) nella lista, che mostra il tipo di ogni nota. Lo smistamento dall'Inbox usa i predefiniti.
+- Test: estesi `tests/app/note-actions.test.ts`, `tests/db/notes-repository.test.ts`, `tests/modules/notes-schema.test.ts`, `tests/rls/notes.test.ts`, `tests/e2e/notes.spec.ts`; adattati `tests/db/areas-repository.test.ts`, `tests/rls/inbox-items.test.ts`, `tests/rls/tasks.test.ts`. Migrazione provata anche su righe create con lo schema precedente. Verificati: `npm run check` 978 test, `test:db` 673, build, E2E 106. Non verificati Safari, Firefox, iPhone.
+
 ## 2026-12-02 — Correzione di fine fase 1: stato di note e task
 
 - Creazione: le pagine Note e Task fanno scegliere lo stato iniziale (note: Idea o In corso; task: Da fare o In corso; non archiviata né completato). Nuovi `createNoteSchema` e `createTaskSchema` in `lib/modules/organizzazione/{notes,tasks}/schema.ts`; lo smistamento dall'Inbox resta sul predefinito.

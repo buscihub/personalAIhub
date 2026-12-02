@@ -9,7 +9,8 @@ import { ANY_STATUS } from "@/lib/core/filters";
 import { NOTES_PATH } from "@/lib/core/routes";
 import {
   FILTER_PARAMS,
-  NOTE_STATUSES,
+  KIND_LABELS,
+  NOTE_KINDS,
   STATUS_LABELS,
   type NoteFilters as Filters,
 } from "@/lib/modules/organizzazione/notes/values";
@@ -30,16 +31,26 @@ export function NoteFilters({
       />
       <Field
         as="select"
-        label="Filtra per stato"
-        name={FILTER_PARAMS.status}
-        defaultValue={filters.status ?? ""}
+        label="Filtra per tipo"
+        name={FILTER_PARAMS.kind}
+        defaultValue={filters.kind ?? ""}
       >
-        <option value="">Non archiviate</option>
-        {NOTE_STATUSES.map((status) => (
-          <option key={status} value={status}>
-            {STATUS_LABELS[status]}
+        <option value="">Tutti i tipi</option>
+        {NOTE_KINDS.map((kind) => (
+          <option key={kind} value={kind}>
+            {KIND_LABELS[kind]}
           </option>
         ))}
+      </Field>
+      {/* No "active" here: it is what the list shows without a filter. */}
+      <Field
+        as="select"
+        label="Filtra per stato"
+        name={FILTER_PARAMS.status}
+        defaultValue={filters.status === "active" ? "" : (filters.status ?? "")}
+      >
+        <option value="">Attive</option>
+        <option value="archived">{STATUS_LABELS.archived}</option>
         <option value={ANY_STATUS}>Tutte</option>
       </Field>
     </FilterPanel>
@@ -47,10 +58,14 @@ export function NoteFilters({
 }
 
 // The active filters in words.
-function activeFilters({ area, status }: Filters, areas: Area[]): string[] {
+function activeFilters(
+  { area, kind, status }: Filters,
+  areas: Area[],
+): string[] {
   const words: string[] = [];
   const areaWords = areaFilterWords(area, areas);
   if (areaWords) words.push(areaWords);
+  if (kind) words.push(KIND_LABELS[kind].toLowerCase());
   if (status === ANY_STATUS) words.push("tutti gli stati");
   else if (status) words.push(STATUS_LABELS[status].toLowerCase());
   return words;

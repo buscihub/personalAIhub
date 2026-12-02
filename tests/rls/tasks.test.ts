@@ -261,7 +261,8 @@ describe("enums", () => {
 
   it("are in the generated types in the same order", () => {
     expect(Constants.public.Enums).toEqual({
-      note_status: ["idea", "in_progress", "archived"],
+      note_kind: ["idea", "resource", "note"],
+      note_status: ["active", "archived"],
       task_priority: ["high", "medium", "low"],
       task_status: ["todo", "in_progress", "done"],
     });

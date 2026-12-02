@@ -9,6 +9,7 @@ import {
   vi,
 } from "vitest";
 import type { NewNote } from "@/lib/modules/organizzazione/notes/schema";
+import type { NoteKind } from "@/lib/modules/organizzazione/notes/values";
 import {
   createTestUser,
   deleteUsersByEmail,
@@ -107,9 +108,13 @@ const titles = async (...filters: Parameters<typeof listNotes>) =>
   (await listNotes(...filters)).map(({ title }) => title);
 
 describe("create and read", () => {
-  it("creates a note with only the title, as an idea", async () => {
+  it("creates a note with only the title: an active note (Appunto)", async () => {
     const note = await create();
-    expect(note).toMatchObject({ ...newNote(), status: "idea" });
+    expect(note).toMatchObject({
+      ...newNote(),
+      kind: "note",
+      status: "active",
+    });
     expect(await getNote(note.id)).toEqual(note);
   });
 
@@ -122,10 +127,16 @@ describe("create and read", () => {
     expect(await create(fields)).toMatchObject(fields);
   });
 
-  it("creates a note in progress, when the form says so", async () => {
-    const result = await createNote({ ...newNote(), status: "in_progress" });
-    expect(result.ok && result.note.status).toBe("in_progress");
-  });
+  it.each(["idea", "resource", "note"] as const)(
+    "creates a note of kind %s, always active",
+    async (kind) => {
+      const result = await createNote({ ...newNote(), kind });
+      expect(result.ok && [result.note.kind, result.note.status]).toEqual([
+        kind,
+        "active",
+      ]);
+    },
+  );
 
   it("gives null for an id that does not exist", async () => {
     expect(await getNote(NO_ONE)).toBeNull();
@@ -159,7 +170,8 @@ describe("update", () => {
     const { id, updated_at } = await create({ area_id: studio });
     const changes = {
       ...newNote({ title: "Film", body: "Testo", url: "http://example.com" }),
-      status: "in_progress" as const,
+      kind: "resource" as const,
+      status: "archived" as const,
     };
     const result = await updateNote(id, changes);
     if (!result.ok) throw new Error(result.reason);
@@ -173,6 +185,7 @@ describe("update", () => {
     expect(
       await updateNote(note.id, {
         ...newNote({ title: "Altro", area_id: otherArea }),
+        kind: "note",
         status: "archived",
       }),
     ).toEqual({ ok: false, reason: "unknown_area" });
@@ -180,7 +193,13 @@ describe("update", () => {
   });
 
   it("says that a note is gone", async () => {
-    expect(await updateNote(NO_ONE, { ...newNote(), status: "idea" })).toEqual({
+    expect(
+      await updateNote(NO_ONE, {
+        ...newNote(),
+        kind: "note",
+        status: "active",
+      }),
+    ).toEqual({
       ok: false,
       reason: "not_found",
     });
@@ -204,14 +223,14 @@ describe("status", () => {
   it("is undone by the status", async () => {
     const { id } = await create();
     await setNoteStatus(id, "archived");
-    await updateNote(id, { ...newNote(), status: "in_progress" });
+    await updateNote(id, { ...newNote(), kind: "note", status: "active" });
     expect(await titles()).toEqual(["Libro"]);
   });
 
-  it("goes to any status and back, touching nothing else", async () => {
+  it("goes to archived and back, touching nothing else", async () => {
     const { id } = await create({ body: "testo", url: "https://example.com" });
     const before = await getNote(id);
-    for (const status of ["in_progress", "archived", "idea"] as const) {
+    for (const status of ["archived", "active"] as const) {
       await setNoteStatus(id, status);
       const after = await getNote(id);
       expect(after).toEqual({
@@ -258,7 +277,8 @@ describe("list", () => {
 
     await updateNote(first.id, {
       ...newNote({ title: "prima" }),
-      status: "idea",
+      kind: "note",
+      status: "active",
     });
     const notes = await listNotes();
     expect(notes.map(({ title }) => title)).toEqual(["prima", "seconda"]);
@@ -266,24 +286,45 @@ describe("list", () => {
   });
 
   it("hides the archived notes unless asked for", async () => {
-    await create({ title: "idea" });
-    const working = await create({ title: "in corso" });
-    await updateNote(working.id, {
-      ...newNote({ title: "in corso" }),
-      status: "in_progress",
-    });
+    await create({ title: "attiva" });
     const archived = await create({ title: "archiviata" });
     await setNoteStatus(archived.id, "archived");
 
-    expect(await titles()).toEqual(["in corso", "idea"]);
-    expect(await titles({ status: "idea" })).toEqual(["idea"]);
-    expect(await titles({ status: "in_progress" })).toEqual(["in corso"]);
+    expect(await titles()).toEqual(["attiva"]);
+    expect(await titles({ status: "active" })).toEqual(["attiva"]);
     expect(await titles({ status: "archived" })).toEqual(["archiviata"]);
-    expect(await titles({ status: "all" })).toEqual([
-      "archiviata",
-      "in corso",
-      "idea",
+    expect(await titles({ status: "all" })).toEqual(["archiviata", "attiva"]);
+  });
+
+  it("filters by kind, together with area and status", async () => {
+    const make = async (
+      title: string,
+      kind: NoteKind,
+      area_id = null as string | null,
+    ) => {
+      const result = await createNote({ ...newNote({ title, area_id }), kind });
+      if (!result.ok) throw new Error(result.reason);
+      return result.note;
+    };
+    await make("idea", "idea");
+    await make("risorsa", "resource");
+    await make("risorsa di studio", "resource", studio);
+    const old = await make("risorsa vecchia", "resource");
+    await setNoteStatus(old.id, "archived");
+    await make("appunto", "note");
+
+    expect(await titles({ kind: "idea" })).toEqual(["idea"]);
+    expect(await titles({ kind: "resource" })).toEqual([
+      "risorsa di studio",
+      "risorsa",
     ]);
+    expect(await titles({ kind: "resource", area: studio })).toEqual([
+      "risorsa di studio",
+    ]);
+    expect(await titles({ kind: "resource", status: "archived" })).toEqual([
+      "risorsa vecchia",
+    ]);
+    expect(await titles({ kind: "note" })).toEqual(["appunto"]);
   });
 
   it("filters by area, also by its absence, together with the status", async () => {
@@ -307,7 +348,8 @@ describe("an archived area", () => {
   const refusal = { ok: false, reason: "archived_area" };
   const changes = (area_id: string | null) => ({
     ...newNote({ title: "Cambiata", area_id }),
-    status: "in_progress" as const,
+    kind: "idea" as const,
+    status: "active" as const,
   });
 
   it("cannot be given to a new note", async () => {
@@ -363,7 +405,11 @@ describe("other sessions", () => {
     expect(await listNotes({ status: "all" })).toEqual([]);
     expect(await getNote(note.id)).toBeNull();
     expect(
-      await updateNote(note.id, { ...newNote(), status: "archived" }),
+      await updateNote(note.id, {
+        ...newNote(),
+        kind: "note",
+        status: "archived",
+      }),
     ).toMatchObject({ reason: "not_found" });
     await setNoteStatus(note.id, "archived");
     expect(await deleteNote(note.id)).toBe(false);
@@ -378,7 +424,11 @@ describe("other sessions", () => {
     expect(await getNote(note.id)).toBeNull();
     await expect(createNote(newNote())).rejects.toThrow("(42501)");
     expect(
-      await updateNote(note.id, { ...newNote(), status: "archived" }),
+      await updateNote(note.id, {
+        ...newNote(),
+        kind: "note",
+        status: "archived",
+      }),
     ).toMatchObject({ reason: "not_found" });
     await setNoteStatus(note.id, "archived");
     expect(await deleteNote(note.id)).toBe(false);

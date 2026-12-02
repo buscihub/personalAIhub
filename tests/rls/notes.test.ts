@@ -94,7 +94,8 @@ describe("owner with aal2", () => {
       title: "Owner note",
       body: null,
       url: null,
-      status: "idea",
+      kind: "note",
+      status: "active",
       area_id: null,
     });
   });
@@ -104,7 +105,8 @@ describe("owner with aal2", () => {
       title: "Full",
       body: "# Markdown",
       url: "https://example.com/a?b=c#d",
-      status: "in_progress",
+      kind: "resource",
+      status: "active",
       area_id: ownerAreaId,
     });
 
@@ -208,14 +210,13 @@ describe("url", () => {
   });
 });
 
-describe("status", () => {
-  it("sorts in the declared order", async () => {
+describe("status and kind", () => {
+  it("sorts the status in the declared order", async () => {
     const { data: created, error } = await ownerAal2
       .from("notes")
       .insert([
         { title: "a", status: "archived" },
-        { title: "b", status: "idea" },
-        { title: "c", status: "in_progress" },
+        { title: "b", status: "active" },
       ])
       .select("id");
     expect(error).toBeNull();
@@ -230,6 +231,35 @@ describe("status", () => {
     expect(byStatus.data?.map(({ status }) => status)).toEqual(
       Constants.public.Enums.note_status,
     );
+  });
+
+  it("sorts the kind in the declared order, and refuses one that is not", async () => {
+    const { data: created, error } = await ownerAal2
+      .from("notes")
+      .insert([
+        { title: "a", kind: "note" },
+        { title: "b", kind: "idea" },
+        { title: "c", kind: "resource" },
+      ])
+      .select("id");
+    expect(error).toBeNull();
+    const byKind = await ownerAal2
+      .from("notes")
+      .select("kind")
+      .in(
+        "id",
+        created!.map(({ id }) => id),
+      )
+      .order("kind");
+    expect(byKind.data?.map(({ kind }) => kind)).toEqual(
+      Constants.public.Enums.note_kind,
+    );
+
+    const refused = await ownerAal2
+      .from("notes")
+      // @ts-expect-error: not a kind.
+      .insert({ title: "d", kind: "in_progress" });
+    expect(refused.error?.code).toBe("22P02");
   });
 });
 

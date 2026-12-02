@@ -7,7 +7,10 @@ import { NOTES_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
 import { listNotes } from "@/lib/modules/organizzazione/notes/repository";
 import { parseNoteFilters } from "@/lib/modules/organizzazione/notes/schema";
-import { STATUS_LABELS } from "@/lib/modules/organizzazione/notes/values";
+import {
+  KIND_LABELS,
+  STATUS_LABELS,
+} from "@/lib/modules/organizzazione/notes/values";
 import { NewNoteForm } from "./new-note-form";
 import { NoteFilters } from "./note-filters";
 
@@ -58,12 +61,15 @@ async function Notes({
               <RowLink
                 title={note.title}
                 href={`${NOTES_PATH}/${note.id}`}
-                // "Idea" is how a note starts: only the rest is worth saying.
-                details={
-                  note.status === "idea"
-                    ? null
-                    : STATUS_LABELS[note.status].toLowerCase()
-                }
+                // The kind always; the status only when it is not the usual one (active).
+                details={[
+                  KIND_LABELS[note.kind],
+                  ...(note.status === "active"
+                    ? []
+                    : [STATUS_LABELS[note.status]]),
+                ]
+                  .join(", ")
+                  .toLowerCase()}
                 area={note.area_id ? areaById.get(note.area_id) : null}
               />
             </li>

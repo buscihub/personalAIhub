@@ -3,7 +3,11 @@ import { Field } from "@/components/ui/field";
 import type { Area } from "@/lib/core/areas";
 import type { FieldErrors } from "@/lib/core/form-schema";
 import type { NoteChanges } from "@/lib/modules/organizzazione/notes/schema";
-import type { Note } from "@/lib/modules/organizzazione/notes/values";
+import {
+  KIND_LABELS,
+  NOTE_KINDS,
+  type Note,
+} from "@/lib/modules/organizzazione/notes/values";
 
 // The optional fields, the same when a note is created and when it is edited.
 export function NoteDetailFields({
@@ -13,13 +17,26 @@ export function NoteDetailFields({
   rows,
 }: {
   areas: Area[];
-  defaults: Partial<Pick<Note, "area_id" | "url" | "body">>;
+  defaults: Partial<Pick<Note, "kind" | "area_id" | "url" | "body">>;
   errors: FieldErrors<NoteChanges> | undefined;
   rows: number;
 }) {
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Field
+          as="select"
+          label="Tipo"
+          name="kind"
+          defaultValue={defaults.kind ?? "note"}
+          error={errors?.kind}
+        >
+          {NOTE_KINDS.map((kind) => (
+            <option key={kind} value={kind}>
+              {KIND_LABELS[kind]}
+            </option>
+          ))}
+        </Field>
         <AreaField
           areas={areas}
           areaId={defaults.area_id}

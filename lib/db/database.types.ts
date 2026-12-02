@@ -114,6 +114,7 @@ export type Database = {
           body: string | null;
           created_at: string;
           id: string;
+          kind: Database["public"]["Enums"]["note_kind"];
           status: Database["public"]["Enums"]["note_status"];
           title: string;
           updated_at: string;
@@ -126,6 +127,7 @@ export type Database = {
           body?: string | null;
           created_at?: string;
           id?: string;
+          kind?: Database["public"]["Enums"]["note_kind"];
           status?: Database["public"]["Enums"]["note_status"];
           title: string;
           updated_at?: string;
@@ -137,6 +139,7 @@ export type Database = {
           body?: string | null;
           created_at?: string;
           id?: string;
+          kind?: Database["public"]["Enums"]["note_kind"];
           status?: Database["public"]["Enums"]["note_status"];
           title?: string;
           updated_at?: string;
@@ -234,7 +237,8 @@ export type Database = {
       };
     };
     Enums: {
-      note_status: "idea" | "in_progress" | "archived";
+      note_kind: "idea" | "resource" | "note";
+      note_status: "active" | "archived";
       task_priority: "high" | "medium" | "low";
       task_status: "todo" | "in_progress" | "done";
     };
@@ -367,7 +371,8 @@ export const Constants = {
   },
   public: {
     Enums: {
-      note_status: ["idea", "in_progress", "archived"],
+      note_kind: ["idea", "resource", "note"],
+      note_status: ["active", "archived"],
       task_priority: ["high", "medium", "low"],
       task_status: ["todo", "in_progress", "done"],
     },

@@ -108,14 +108,18 @@ describe("newNoteSchema", () => {
 });
 
 describe("noteChangesSchema", () => {
-  it("needs a status of the notes", () => {
+  it("needs a status and a kind of the notes", () => {
     expect(
-      noteChangesSchema.parse(form({ status: "in_progress" })).status,
-    ).toBe("in_progress");
+      noteChangesSchema.parse(form({ status: "archived", kind: "resource" })),
+    ).toMatchObject({ status: "archived", kind: "resource" });
     expect(noteChangesSchema.safeParse(form()).success).toBe(false);
-    expect(noteChangesSchema.safeParse(form({ status: "done" })).success).toBe(
-      false,
-    );
+    for (const fields of [
+      { status: "active" },
+      { kind: "idea" },
+      { status: "in_progress", kind: "idea" },
+      { status: "active", kind: "in_progress" },
+    ])
+      expect(noteChangesSchema.safeParse(form(fields)).success).toBe(false);
   });
 });
 
@@ -129,13 +133,19 @@ describe("parseNoteFilters", () => {
       area: "none",
       status: "all",
     });
+    expect(parseNoteFilters({ tipo: "resource", stato: "active" })).toEqual({
+      kind: "resource",
+      status: "active",
+    });
   });
 
   it.each([
     {},
     { area: "", stato: "" },
     { area: "Studio", stato: "done" },
-    { area: [AREA, AREA], stato: ["idea"] },
+    { area: [AREA, AREA], stato: ["active"] },
+    { stato: "idea", tipo: "archived" },
+    { tipo: ["idea", "note"] },
     { priorita: "high" },
   ])("ignores %j", (searchParams) => {
     expect(
@@ -145,15 +155,18 @@ describe("parseNoteFilters", () => {
 });
 
 describe("createNoteSchema", () => {
-  it.each(["idea", "in_progress"])("starts as %s", (status) => {
-    expect(createNoteSchema.parse(form({ status })).status).toBe(status);
+  it.each(["idea", "resource", "note"])("takes the kind %s", (kind) => {
+    expect(createNoteSchema.parse(form({ kind })).kind).toBe(kind);
   });
 
-  it.each(["archived", "", "x"])("refuses %j", (status) => {
-    expect(createNoteSchema.safeParse(form({ status })).success).toBe(false);
+  it.each(["archived", "active", "", "x"])("refuses the kind %j", (kind) => {
+    expect(createNoteSchema.safeParse(form({ kind })).success).toBe(false);
   });
 
-  it("needs the status: the form always sends it", () => {
+  it("needs the kind, and drops a status: a new note is always active", () => {
     expect(createNoteSchema.safeParse(form()).success).toBe(false);
+    expect(
+      createNoteSchema.parse(form({ kind: "idea", status: "archived" })),
+    ).not.toHaveProperty("status");
   });
 });
