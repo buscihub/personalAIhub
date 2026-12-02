@@ -9,7 +9,6 @@ import {
 } from "vitest";
 import type { AreaInput } from "@/lib/core/area-schema";
 import {
-  adminClient,
   createTestUser,
   deleteUsersByEmail,
   enrollTotp,
@@ -29,6 +28,7 @@ vi.mock("@/lib/db/supabase/server", () => ({
 const repository = await import("@/lib/core/areas");
 const {
   createArea,
+  deleteArea,
   getArea,
   isArchivedArea,
   listAreas,
@@ -84,8 +84,8 @@ afterAll(async () => {
   await deleteUsersByEmail(OTHER);
 });
 
-// No test can delete an area: out of the way, under a name nobody uses, before everything else.
-// (Not deleting and creating the user again: the second factor makes that slow.)
+// Out of the way, under a name nobody uses, before everything else: an area in use cannot be
+// deleted. (Not deleting and creating the user again: the second factor makes that slow.)
 let run = 0;
 beforeEach(async () => {
   session = owner;
@@ -98,14 +98,86 @@ beforeEach(async () => {
       .throwOnError();
 });
 
-it("has no way to delete an area, and neither has the owner or the service role", async () => {
-  expect(Object.keys(repository).join(" ")).not.toMatch(/delete|remove/i);
-  const { id } = await create("Resta");
-  for (const client of [owner, adminClient()]) {
-    const { error } = await client.from("areas").delete().eq("id", id);
-    expect(error?.code).toBe("42501");
+describe("delete", () => {
+  // Written with the owner's own client: the tasks and the notes are not this repository's.
+  async function use(areaId: string, tasks: number, notes: number) {
+    for (let i = 0; i < tasks; i += 1)
+      await owner
+        .from("tasks")
+        // A done one is enough too.
+        .insert({
+          title: `T${i}`,
+          area_id: areaId,
+          status: i ? "todo" : "done",
+        })
+        .throwOnError();
+    for (let i = 0; i < notes; i += 1)
+      await owner
+        .from("notes")
+        .insert({
+          title: `N${i}`,
+          area_id: areaId,
+          status: i ? "idea" : "archived",
+        })
+        .throwOnError();
   }
-  expect((await getArea(id))?.name).toBe("Resta");
+
+  it("deletes an area that nothing uses, also an archived one", async () => {
+    const active = await create("Vuota");
+    const archived = await create("Vuota archiviata");
+    await setAreaArchived(archived.id, true);
+
+    for (const { id } of [active, archived]) {
+      expect(await deleteArea(id)).toEqual({ ok: true });
+      expect(await getArea(id)).toBeNull();
+    }
+  });
+
+  it.each([
+    [2, 0],
+    [0, 1],
+    [1, 3],
+  ])(
+    "refuses an area used by %i tasks and %i notes; nothing changes",
+    async (tasks, notes) => {
+      const { id } = await create("Usata");
+      await use(id, tasks, notes);
+      const before = await rows();
+
+      expect(await deleteArea(id)).toEqual({
+        ok: false,
+        reason: "in_use",
+      });
+      expect(await rows()).toEqual(before);
+    },
+  );
+
+  it("says that there is no such area", async () => {
+    expect(await deleteArea(NO_ONE)).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+    const { id } = await create("Una volta");
+    await deleteArea(id);
+    expect(await deleteArea(id)).toEqual({ ok: false, reason: "not_found" });
+  });
+
+  it.each([["another user"], ["the owner without the second factor (aal1)"]])(
+    "deletes nothing for %s: no such area",
+    async (who) => {
+      const { id } = await create("Mia");
+      const before = await rows();
+      session = who === "another user" ? other : ownerAal1;
+      expect(await deleteArea(id)).toEqual({ ok: false, reason: "not_found" });
+      expect(await rows()).toEqual(before);
+    },
+  );
+
+  it("throws on a failure, without quoting the row", async () => {
+    await expect(deleteArea("not-a-uuid")).rejects.toThrow(
+      "[db] areas.delete failed (22P02)",
+    );
+  });
 });
 
 describe("create and read", () => {

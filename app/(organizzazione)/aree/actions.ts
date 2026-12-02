@@ -3,6 +3,7 @@
 import { refresh } from "next/cache";
 import { RedirectType, redirect } from "next/navigation";
 import type { FormState } from "@/components/forms/form-state";
+import type { ConfirmResult } from "@/components/ui/confirm-dialog";
 import {
   areaMoveSchema,
   areaSchema,
@@ -10,6 +11,7 @@ import {
 } from "@/lib/core/area-schema";
 import {
   createArea,
+  deleteArea,
   moveArea,
   setAreaArchived,
   updateArea,
@@ -19,14 +21,17 @@ import {
 import { fieldErrors, idSchema } from "@/lib/core/form-schema";
 import { AREAS_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
+import { countNotesInArea } from "@/lib/modules/organizzazione/notes/repository";
+import { countTasksInArea } from "@/lib/modules/organizzazione/tasks/repository";
 import {
   GONE_MESSAGE,
   NAME_TAKEN_MESSAGE,
   NOT_ACTIVE_MESSAGE,
+  inUseMessage,
 } from "./messages";
 
 // Each action is a public endpoint: session, then validation, then repository, then refresh()
-// (see the actions of the tasks). None of them deletes: an area is archived.
+// (see the actions of the tasks). Only an area that nothing uses can be deleted (ADR-0013).
 
 export type AreaFormState = FormState<AreaInput> & {
   // The name is the one of this archived area: the form proposes to restore it.
@@ -115,4 +120,27 @@ export async function restoreAreaAction(
     return { error: GONE_MESSAGE };
   refresh();
   return { error: null };
+}
+
+// Also an archived area. In use: says by what, and the area stays as it is. The count is read
+// after the refusal, so it can already be different (even zero): it explains, it does not decide.
+export async function deleteAreaAction(
+  formData: FormData,
+): Promise<ConfirmResult> {
+  await requireAal2(AREAS_PATH);
+
+  const id = idSchema.safeParse(formData.get("id"));
+  if (!id.success) return { error: GONE_MESSAGE };
+  const result = await deleteArea(id.data);
+  if (!result.ok) {
+    if (result.reason === "not_found") return { error: GONE_MESSAGE };
+    const [tasks, notes] = await Promise.all([
+      countTasksInArea(id.data),
+      countNotesInArea(id.data),
+    ]);
+    return { error: inUseMessage({ tasks, notes }) };
+  }
+  refresh();
+  // replace: "back" must not lead to the page of an area that is gone.
+  redirect(AREAS_PATH, RedirectType.replace);
 }

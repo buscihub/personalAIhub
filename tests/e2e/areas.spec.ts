@@ -1,7 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
 import { UNEXPECTED_ERROR_MESSAGE } from "@/components/forms/messages";
 import { adminClient } from "@/tests/helpers/users";
-import { loginWithPassword, moreButton, signInNewUser } from "./helpers/pages";
+import {
+  loginWithPassword,
+  moreButton,
+  signInNewUser,
+  waitForHydration,
+} from "./helpers/pages";
 import {
   createTestUser,
   deleteUsersByEmail,
@@ -11,7 +16,7 @@ import {
 } from "./helpers/supabase";
 
 // Task 1.7: the areas in a real browser. Created, used on a task, archived and restored; put in
-// order with the keyboard; the name of an archived one.
+// order with the keyboard; the name of an archived one. Task 1.10: deleted, only when empty.
 
 const emails: string[] = [];
 
@@ -527,6 +532,114 @@ test("an area that does not exist, or with an id that is not one", async ({
   await page.getByRole("link", { name: "Tutte le aree" }).click();
   await expect(page).toHaveURL(/\/aree$/);
   await expect(newForm(page)).toBeVisible();
+});
+
+test.describe("delete", () => {
+  const dialog = (page: Page) => page.getByRole("dialog");
+  const trigger = (page: Page) =>
+    main(page).getByRole("button", { name: "Elimina", exact: true });
+
+  // The page of an area, by its address, and the question asked.
+  async function askToDelete(page: Page, id: string, name: string) {
+    await page.goto(`/aree/${id}`);
+    await expect(page).toHaveURL(new RegExp(`/aree/${id}$`));
+    await expect(heading(page, "Modifica area")).toBeVisible();
+    await expect(editForm(page).getByLabel("Nome")).toHaveValue(name);
+    // Before React takes over, the button does nothing.
+    await waitForHydration(trigger(page));
+    await trigger(page).click();
+    await expect(dialog(page)).toBeVisible();
+    await expect(dialog(page)).toHaveAccessibleName("Eliminare l'area?");
+    await expect(dialog(page)).toHaveAccessibleDescription(
+      `«${name}» sparisce per sempre: non si può annullare.`,
+    );
+    await dialog(page).getByRole("button", { name: "Elimina l'area" }).click();
+  }
+
+  const areaGone = async (id: string) => {
+    const { data, error } = await adminClient()
+      .from("areas")
+      .select("id")
+      .eq("id", id);
+    if (error) throw error;
+    return data.length === 0;
+  };
+
+  test("create, then delete: an empty area goes, an archived one too", async ({
+    page,
+  }) => {
+    const user = await signIn(page, "delete-empty");
+    const { Vecchia: old } = await seedAreas(user, {
+      name: "Vecchia",
+      archived: true,
+    });
+
+    await openAreas(page);
+    const form = newForm(page);
+    await form.getByLabel("Nuova area").fill("Per sbaglio");
+    await form.getByRole("button", { name: "Aggiungi" }).click();
+    await expect(form.getByText("Aggiunta: Per sbaglio.")).toBeVisible();
+    await openArea(page, row(page, "Per sbaglio"));
+    const id = page.url().split("/").at(-1)!;
+
+    await askToDelete(page, id, "Per sbaglio");
+    await expect(page).toHaveURL(/\/aree$/);
+    await expect(newForm(page)).toBeVisible();
+    await expect(row(page, "Per sbaglio")).toHaveCount(0);
+    expect(await areaGone(id)).toBe(true);
+
+    await askToDelete(page, old, "Vecchia");
+    await expect(page).toHaveURL(/\/aree$/);
+    await expect(newForm(page)).toBeVisible();
+    await expect(list(page, "Aree archiviate")).toHaveCount(0);
+    expect(await areaGone(old)).toBe(true);
+    // Not on the task form either.
+    await openTasks(page);
+    await expect(await taskAreas(page)).toHaveText(["Senza area"]);
+  });
+
+  test("an area in use: says by what, and stays as it is", async ({ page }) => {
+    const user = await signIn(page, "delete-used");
+    const { Usata: id } = await seedAreas(user, { name: "Usata" });
+    const admin = adminClient();
+    await admin
+      .from("tasks")
+      .insert([
+        { user_id: user.id, title: "Uno", area_id: id, status: "todo" },
+        { user_id: user.id, title: "Due", area_id: id, status: "done" },
+      ])
+      .throwOnError();
+    await admin
+      .from("notes")
+      .insert({ user_id: user.id, title: "Nota", area_id: id })
+      .throwOnError();
+    const before = await areaInDb(id);
+
+    await askToDelete(page, id, "Usata");
+    await expect(
+      dialog(page).getByText(
+        "Non si può eliminare: è usata da 2 task e 1 nota. Puoi archiviarla.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    // The dialog stays open, on the same page.
+    await expect(dialog(page)).toBeVisible();
+    await expect(page).toHaveURL(new RegExp(`/aree/${id}$`));
+    expect(await areaInDb(id)).toEqual(before);
+    const { data } = await admin
+      .from("tasks")
+      .select("area_id")
+      .eq("user_id", user.id)
+      .throwOnError();
+    expect(data).toEqual([{ area_id: id }, { area_id: id }]);
+
+    // Archiving is still there.
+    await dialog(page).getByRole("button", { name: "Annulla" }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await main(page).getByRole("button", { name: "Archivia" }).click();
+    await expect(page).toHaveURL(/\/aree$/);
+    await expect(row(page, "Usata", "Aree archiviate")).toBeVisible();
+  });
 });
 
 test("the areas need the second factor", async ({ page, request }) => {

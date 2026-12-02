@@ -1,13 +1,17 @@
 import type { Tables } from "@/lib/db/database.types";
-import { UNIQUE_VIOLATION, databaseFailure } from "@/lib/db/errors";
+import {
+  FOREIGN_KEY_VIOLATION,
+  UNIQUE_VIOLATION,
+  databaseFailure,
+} from "@/lib/db/errors";
 import { createSupabaseServerClient } from "@/lib/db/supabase/server";
 import { moveArea as move, type Direction } from "./area-order";
 import type { AreaInput } from "./area-schema";
 
 // Repository of the areas (rule 2): the only code that touches the `areas` table. They belong to
 // the core because every module uses them (rule 8): the modules keep the id of an area and get its
-// name from here. No filter by user: RLS gives each session its own rows (§3.4). There is no
-// delete, here or in the database: an area is archived.
+// name from here. No filter by user: RLS gives each session its own rows (§3.4). An area is
+// archived; it is deleted only if no task and no note uses it (ADR-0013).
 
 export type Area = Pick<
   Tables<"areas">,
@@ -189,4 +193,23 @@ export async function moveArea(
     position: moved.order.findIndex((area) => area.id === id) + 1,
     total: areas.length,
   };
+}
+
+export type AreaDeletion =
+  { ok: true } | { ok: false; reason: "not_found" | "in_use" };
+
+// The database decides, not a count read before: the foreign keys of tasks and notes refuse the
+// delete of an area in use (23503), also of one that got a task a moment ago. Saying by what is up
+// to the caller, through the repositories of the modules (the core does not read them, §3.2).
+export async function deleteArea(id: string): Promise<AreaDeletion> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from("areas")
+    .delete()
+    .eq("id", id)
+    .select("id");
+  if (error?.code === FOREIGN_KEY_VIOLATION)
+    return { ok: false, reason: "in_use" };
+  if (error) throw databaseFailure("areas.delete", error);
+  return data.length > 0 ? { ok: true } : { ok: false, reason: "not_found" };
 }

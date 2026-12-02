@@ -91,10 +91,7 @@ describe("owner with aal2", () => {
     );
   });
 
-  it("cannot delete an area, only archive it", async () => {
-    const { error } = await ownerAal2.from("areas").delete().eq("id", areaId);
-    expect(error?.code).toBe("42501");
-
+  it("archives an area", async () => {
     const { error: archiveError } = await ownerAal2
       .from("areas")
       .update({ archived: true })
@@ -176,11 +173,14 @@ describe("another user with aal2", () => {
     expect(error).toBeNull();
     expect(data).toEqual([]);
 
-    const { error: deleteError } = await otherAal2
+    // Delete is granted now (ADR-0013): RLS hides the row, so nothing is deleted and nothing said.
+    const deletion = await otherAal2
       .from("areas")
       .delete()
-      .eq("id", areaId);
-    expect(deleteError?.code).toBe("42501");
+      .eq("id", areaId)
+      .select();
+    expect(deletion.error).toBeNull();
+    expect(deletion.data).toEqual([]);
 
     expect(await ownerArea()).toEqual(before);
   });
@@ -209,11 +209,13 @@ describe("owner with aal1 (password only)", () => {
     expect(error).toBeNull();
     expect(data).toEqual([]);
 
-    const { error: deleteError } = await ownerAal1
+    const deletion = await ownerAal1
       .from("areas")
       .delete()
-      .eq("id", areaId);
-    expect(deleteError?.code).toBe("42501");
+      .eq("id", areaId)
+      .select();
+    expect(deletion.error).toBeNull();
+    expect(deletion.data).toEqual([]);
 
     expect(await ownerArea()).toEqual(before);
   });
@@ -234,17 +236,166 @@ describe("anon", () => {
   });
 });
 
-describe("service_role", () => {
-  it("cannot delete an area either, although it bypasses RLS", async () => {
-    const before = await ownerArea();
+// Task 1.10 (ADR-0013): an area is deleted only if no task and no note uses it. The foreign keys
+// say so, for every role: service_role too, although it bypasses RLS.
+describe("deleting an area", () => {
+  // An area of the owner, with a task or a note in it when asked. Never areaId: the other tests
+  // read it. Those left are removed afterwards: the starting areas tests read all of the owner's.
+  const created: string[] = [];
+  afterAll(() => {
+    if (created.length === 0) return;
+    const ids = created.map((id) => `'${id}'`).join(", ");
+    localSql(`
+      delete from public.tasks where area_id in (${ids});
+      delete from public.notes where area_id in (${ids});
+      delete from public.areas where id in (${ids});
+    `);
+  });
 
-    const { error } = await adminClient()
+  async function areaUsedBy(name: string, use: "nothing" | "task" | "note") {
+    const id = await createArea(ownerAal2, name);
+    created.push(id);
+    if (use === "task")
+      await ownerAal2
+        .from("tasks")
+        .insert({ title: "Uses it", area_id: id })
+        .throwOnError();
+    if (use === "note")
+      await ownerAal2
+        .from("notes")
+        .insert({ title: "Uses it", area_id: id })
+        .throwOnError();
+    return id;
+  }
+  const readArea = (id: string) =>
+    localSql(`select name, archived from public.areas where id = '${id}';`);
+
+  it("the owner deletes an area that nothing uses, archived or not", async () => {
+    for (const archived of [false, true]) {
+      const id = await areaUsedBy(`Empty ${archived}`, "nothing");
+      await ownerAal2
+        .from("areas")
+        .update({ archived })
+        .eq("id", id)
+        .throwOnError();
+
+      const { data, error } = await ownerAal2
+        .from("areas")
+        .delete()
+        .eq("id", id)
+        .select("id");
+      expect(error).toBeNull();
+      expect(data).toEqual([{ id }]);
+      expect(readArea(id)).toEqual([]);
+    }
+  });
+
+  it.each(["task", "note"] as const)(
+    "is refused for an area used by a %s, also to service_role; the area stays as it is",
+    async (use) => {
+      const id = await areaUsedBy(`Used by a ${use}`, use);
+      const before = readArea(id);
+
+      for (const client of [ownerAal2, adminClient()]) {
+        const { error } = await client.from("areas").delete().eq("id", id);
+        expect(error?.code).toBe("23503");
+      }
+      expect(readArea(id)).toEqual(before);
+      expect(before).toEqual([`Used by a ${use}|f`]);
+    },
+  );
+
+  it("is refused for an area used only by a done task or an archived note", async () => {
+    const id = await areaUsedBy("Old things", "nothing");
+    await ownerAal2
+      .from("tasks")
+      .insert({ title: "Done", area_id: id, status: "done" })
+      .throwOnError();
+    const { error } = await ownerAal2.from("areas").delete().eq("id", id);
+    expect(error?.code).toBe("23503");
+
+    await ownerAal2.from("tasks").delete().eq("area_id", id).throwOnError();
+    await ownerAal2
+      .from("notes")
+      .insert({ title: "Archived", area_id: id, status: "archived" })
+      .throwOnError();
+    const { error: noteError } = await ownerAal2
       .from("areas")
       .delete()
-      .eq("id", areaId);
+      .eq("id", id);
+    expect(noteError?.code).toBe("23503");
+    expect(readArea(id)).toEqual(["Old things|f"]);
+  });
+
+  it("goes through once what used the area has left it", async () => {
+    const id = await areaUsedBy("Emptied", "task");
+    await ownerAal2
+      .from("tasks")
+      .update({ area_id: null })
+      .eq("area_id", id)
+      .throwOnError();
+
+    const { error } = await ownerAal2.from("areas").delete().eq("id", id);
+    expect(error).toBeNull();
+    expect(readArea(id)).toEqual([]);
+  });
+
+  it("is possible to service_role on an empty area (scripts)", async () => {
+    const id = await areaUsedBy("Empty for the service role", "nothing");
+    const { error } = await adminClient().from("areas").delete().eq("id", id);
+    expect(error).toBeNull();
+    expect(readArea(id)).toEqual([]);
+  });
+
+  it("an empty area is not deleted by another user, aal1 or anon", async () => {
+    const id = await areaUsedBy("Empty but mine", "nothing");
+
+    for (const client of [otherAal2, ownerAal1]) {
+      const { data, error } = await client
+        .from("areas")
+        .delete()
+        .eq("id", id)
+        .select();
+      expect(error).toBeNull();
+      expect(data).toEqual([]);
+    }
+    const { error } = await publishableClient()
+      .from("areas")
+      .delete()
+      .eq("id", id);
     expect(error?.code).toBe("42501");
 
-    expect(await ownerArea()).toEqual(before);
+    expect(readArea(id)).toEqual(["Empty but mine|f"]);
+  });
+});
+
+describe("privileges", () => {
+  // truncate would skip RLS (and the foreign keys would not let it through anyway).
+  it.each([
+    ["anon", []],
+    ["authenticated", ["DELETE", "INSERT", "SELECT", "UPDATE"]],
+    ["service_role", ["DELETE", "INSERT", "SELECT", "UPDATE"]],
+  ])("of %s are only %j", (role, privileges) => {
+    expect(
+      localSql(
+        `select privilege_type from information_schema.role_table_grants
+         where table_schema = 'public' and table_name = 'areas'
+           and grantee = '${role}' order by 1;`,
+      ),
+    ).toEqual(privileges);
+  });
+
+  it("the delete policy is only for the owner, under the aal2 one", () => {
+    expect(
+      localSql(
+        `select policyname, permissive, roles::text, cmd, qual, with_check
+         from pg_policies
+         where schemaname = 'public' and tablename = 'areas'
+         order by policyname;`,
+      ),
+    ).toContainEqual(
+      "areas_delete_own|PERMISSIVE|{authenticated}|DELETE|(user_id = ( SELECT auth.uid() AS uid))|",
+    );
   });
 });
 
@@ -351,7 +502,9 @@ describe("starting areas", () => {
 });
 
 describe("deleting a user", () => {
-  it("deletes their areas and tasks, tasks with an area included", async () => {
+  // The foreign keys towards an area in use do not stop the cascade: tasks, notes and areas go in
+  // the same statement, and "no action" is checked at its end.
+  it("deletes their areas, tasks and notes, those with an area included", async () => {
     const user = await createTestUser(DELETED_EMAIL);
     const { client } = await enrollTotp(user);
     const id = await createArea(client, "Doomed");
@@ -359,12 +512,16 @@ describe("deleting a user", () => {
       .from("tasks")
       .insert([{ title: "In an area", area_id: id }, { title: "No area" }]);
     expect(taskError).toBeNull();
+    const { error: noteError } = await client
+      .from("notes")
+      .insert({ title: "In an area", area_id: id });
+    expect(noteError).toBeNull();
 
     const admin = adminClient();
     const { error } = await admin.auth.admin.deleteUser(user.id);
     expect(error).toBeNull();
 
-    for (const table of ["areas", "tasks"] as const) {
+    for (const table of ["areas", "tasks", "notes"] as const) {
       const { count, error: countError } = await admin
         .from(table)
         .select("*", { count: "exact", head: true })

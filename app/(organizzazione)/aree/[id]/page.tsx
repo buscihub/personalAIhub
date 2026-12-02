@@ -4,10 +4,12 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { textActionClass } from "@/components/forms/styles";
 import { AreaBadge } from "@/components/ui/area-badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { getArea } from "@/lib/core/areas";
 import { idSchema } from "@/lib/core/form-schema";
 import { AREAS_PATH } from "@/lib/core/routes";
 import { requireAal2 } from "@/lib/core/session";
+import { deleteAreaAction } from "../actions";
 import { ArchiveForm, RestoreForm } from "../restore-form";
 import { EditAreaForm } from "./edit-area-form";
 
@@ -59,6 +61,20 @@ async function EditArea({ params }: Pick<PageProps<"/aree/[id]">, "params">) {
         ) : (
           <ArchiveForm area={area} />
         )}
+      </div>
+      {/* Archived ones too. The database refuses an area in use; the dialog then says by what. */}
+      <div className="mt-4 flex flex-col items-start gap-3 border-t border-border pt-6">
+        <p className="text-sm text-muted">
+          Si elimina solo se nessun task e nessuna nota la usa.
+        </p>
+        <ConfirmDialog
+          triggerLabel="Elimina"
+          title="Eliminare l'area?"
+          description={`«${area.name}» sparisce per sempre: non si può annullare.`}
+          confirmLabel="Elimina l'area"
+          fields={{ id: area.id }}
+          action={deleteAreaAction}
+        />
       </div>
     </>
   );

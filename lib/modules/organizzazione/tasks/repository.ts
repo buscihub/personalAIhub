@@ -125,3 +125,15 @@ export async function deleteTask(id: string): Promise<boolean> {
   if (error) throw databaseFailure("tasks.delete", error);
   return data.length > 0;
 }
+
+// How many tasks have this area, done ones included: the areas ask, before saying why one cannot
+// be deleted (rule 8: they do not read this table themselves).
+export async function countTasksInArea(areaId: string): Promise<number> {
+  const supabase = await createSupabaseServerClient();
+  const { count, error } = await supabase
+    .from("tasks")
+    .select("id", { count: "exact", head: true })
+    .eq("area_id", areaId);
+  if (error) throw databaseFailure("tasks.countInArea", error);
+  return count ?? 0;
+}

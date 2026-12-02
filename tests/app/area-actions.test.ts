@@ -9,7 +9,7 @@ import {
   redirectTarget,
 } from "@/tests/helpers/next-mocks";
 
-// Task 1.7: the server actions of the areas. The real requireAal2() over a fake auth client, and a
+// Tasks 1.7 and 1.10: the server actions of the areas. The real requireAal2() over a fake auth client, and a
 // fake repository: what reaches it, and that nothing does without aal2.
 
 const auth = fakeSupabaseAuth();
@@ -30,8 +30,17 @@ const repository = {
   updateArea: vi.fn(),
   moveArea: vi.fn(),
   setAreaArchived: vi.fn(),
+  deleteArea: vi.fn(),
 };
 vi.mock("@/lib/core/areas", () => repository);
+// What the delete asks the modules, to say why an area cannot go.
+const counts = { countTasksInArea: vi.fn(), countNotesInArea: vi.fn() };
+vi.mock("@/lib/modules/organizzazione/tasks/repository", () => ({
+  countTasksInArea: counts.countTasksInArea,
+}));
+vi.mock("@/lib/modules/organizzazione/notes/repository", () => ({
+  countNotesInArea: counts.countNotesInArea,
+}));
 
 const { refresh } = await import("next/cache");
 const { redirect } = await import("next/navigation");
@@ -56,11 +65,12 @@ const requests = {
   moveAreaAction: formData({ id: ID, direction: "up" }),
   archiveAreaAction: formData({ id: ID }),
   restoreAreaAction: formData({ id: ID }),
+  deleteAreaAction: formData({ id: ID }),
 };
 const names = Object.keys(requests) as (keyof typeof requests)[];
 
 const expectNoWork = () => {
-  for (const method of Object.values(repository))
+  for (const method of [...Object.values(repository), ...Object.values(counts)])
     expect(method).not.toHaveBeenCalled();
   expect(refresh).not.toHaveBeenCalled();
 };
@@ -72,9 +82,10 @@ beforeEach(() => {
   repository.createArea.mockResolvedValue({ ok: true, area });
   repository.updateArea.mockResolvedValue({ ok: true, area });
   repository.setAreaArchived.mockResolvedValue(true);
+  repository.deleteArea.mockResolvedValue({ ok: true });
 });
 
-it("there is an action for each thing one can do, and none deletes", () => {
+it("there is an action for each thing one can do", () => {
   expect(Object.keys(actions).sort()).toEqual([...names].sort());
 });
 
@@ -259,4 +270,65 @@ describe("archiveAreaAction and restoreAreaAction", () => {
       expect(refresh).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("deleteAreaAction", () => {
+  const run = () => actions.deleteAreaAction(requests.deleteAreaAction);
+
+  it("deletes, then replaces the page with the list", async () => {
+    expect(await redirectTarget(run)).toBe("/aree");
+    expect(repository.deleteArea).toHaveBeenCalledWith(ID);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(redirect).toHaveBeenCalledWith("/aree", "replace");
+    // Nothing to explain: nothing is counted.
+    expect(counts.countTasksInArea).not.toHaveBeenCalled();
+    expect(counts.countNotesInArea).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ tasks: 2, notes: 0 }, "è usata da 2 task."],
+    [{ tasks: 0, notes: 1 }, "è usata da 1 nota."],
+    [{ tasks: 1, notes: 3 }, "è usata da 1 task e 3 note."],
+    // What used it went away between the refusal and the count.
+    [{ tasks: 0, notes: 0 }, "è usata da task o note."],
+  ])("an area in use (%j): says by what, and stays", async (use, text) => {
+    repository.deleteArea.mockResolvedValue({ ok: false, reason: "in_use" });
+    counts.countTasksInArea.mockResolvedValue(use.tasks);
+    counts.countNotesInArea.mockResolvedValue(use.notes);
+    expect(await run()).toEqual({
+      error: `Non si può eliminare: ${text} Puoi archiviarla.`,
+    });
+    expect(counts.countTasksInArea).toHaveBeenCalledWith(ID);
+    expect(counts.countNotesInArea).toHaveBeenCalledWith(ID);
+    expect(refresh).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("says that the area is already gone", async () => {
+    repository.deleteArea.mockResolvedValue({ ok: false, reason: "not_found" });
+    expect((await run()).error).toMatch(/non esiste più/);
+    expect(counts.countTasksInArea).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it("refuses an id that is not one", async () => {
+    expect(
+      (await actions.deleteAreaAction(formData({ id: "1" }))).error,
+    ).toMatch(/non esiste più/);
+    expectNoWork();
+  });
+
+  it("lets a database failure through (the dialog turns it into a message)", async () => {
+    repository.deleteArea.mockRejectedValue(new Error("down"));
+    await expect(run()).rejects.toThrow("down");
+  });
+
+  it("lets a failure of the count through too", async () => {
+    repository.deleteArea.mockResolvedValue({ ok: false, reason: "in_use" });
+    counts.countTasksInArea.mockRejectedValue(new Error("down"));
+    counts.countNotesInArea.mockResolvedValue(0);
+    await expect(run()).rejects.toThrow("down");
+    expect(refresh).not.toHaveBeenCalled();
+  });
 });

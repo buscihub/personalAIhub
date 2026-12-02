@@ -7,6 +7,13 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-02 — 1.10 Eliminazione delle aree vuote
+
+- Nuova migrazione `supabase/migrations/20261202102742_delete_areas.sql`: grant `delete` e policy `areas_delete_own`. Il rifiuto di un'area usata viene dalla chiave esterna esistente. Non ancora applicata nel cloud.
+- `lib/core/areas.ts`: `deleteArea`. I repository di task e note (`lib/modules/organizzazione/tasks/repository.ts`, `notes/repository.ts`) espongono i conteggi per area, chiamati dall'action in `app/(organizzazione)/aree/actions.ts` (messaggi in `messages.ts`).
+- `app/(organizzazione)/aree/[id]/page.tsx`: pulsante "Elimina" con conferma; se l'area è usata, l'app dice quanti task e note la usano.
+- Test: nuovo `tests/core/core-boundary.test.ts` (confine core → moduli); estesi `tests/app/area-actions.test.ts`, `tests/db/areas-repository.test.ts`, `tests/db/notes-repository.test.ts`, `tests/db/tasks-repository.test.ts`, `tests/rls/areas.test.ts`, `tests/e2e/areas.spec.ts`. Verificati: `npm run check` 954 test, `test:db` 666, build, E2E 105. Non verificati Safari, Firefox, iPhone.
+
 ## 2026-12-02 — 1.9 Riporta in Inbox
 
 - `supabase/migrations/20261201143756_inbox_items.sql` (migrazione Inbox non ancora applicata nel cloud, quindi modificata sul posto): trigger che protegge le voci smistate, funzioni `return_task_to_inbox` e `return_note_to_inbox`, nuovo indice. `lib/db/database.types.ts` rigenerato.

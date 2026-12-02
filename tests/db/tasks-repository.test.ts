@@ -26,8 +26,15 @@ vi.mock("@/lib/db/supabase/server", () => ({
   createSupabaseServerClient: async () => session,
 }));
 
-const { createTask, deleteTask, getTask, listTasks, setTaskDone, updateTask } =
-  await import("@/lib/modules/organizzazione/tasks/repository");
+const {
+  countTasksInArea,
+  createTask,
+  deleteTask,
+  getTask,
+  listTasks,
+  setTaskDone,
+  updateTask,
+} = await import("@/lib/modules/organizzazione/tasks/repository");
 const { listAreas, selectableAreas } = await import("@/lib/core/areas");
 
 const OWNER = "repo-tasks-owner@example.invalid";
@@ -242,6 +249,23 @@ describe("delete", () => {
     expect(await deleteTask(id)).toBe(true);
     expect(await deleteTask(id)).toBe(false);
     expect(await titles()).toEqual(["Resta"]);
+  });
+});
+
+// Task 1.10: what the areas say when one of them cannot be deleted.
+describe("countTasksInArea", () => {
+  it("counts the tasks of an area, done ones included, only the user's", async () => {
+    await create({ area_id: studio });
+    const done = await create({ area_id: studio });
+    await setTaskDone(done.id, true);
+    await create({ area_id: null });
+    expect(await countTasksInArea(studio)).toBe(2);
+    expect(await countTasksInArea(archived)).toBe(0);
+
+    session = other;
+    expect(await countTasksInArea(studio)).toBe(0);
+    session = ownerAal1;
+    expect(await countTasksInArea(studio)).toBe(0);
   });
 });
 

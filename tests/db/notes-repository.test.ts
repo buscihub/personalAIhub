@@ -25,8 +25,15 @@ vi.mock("@/lib/db/supabase/server", () => ({
   createSupabaseServerClient: async () => session,
 }));
 
-const { archiveNote, createNote, deleteNote, getNote, listNotes, updateNote } =
-  await import("@/lib/modules/organizzazione/notes/repository");
+const {
+  archiveNote,
+  countNotesInArea,
+  createNote,
+  deleteNote,
+  getNote,
+  listNotes,
+  updateNote,
+} = await import("@/lib/modules/organizzazione/notes/repository");
 
 const OWNER = "repo-notes-owner@example.invalid";
 const OTHER = "repo-notes-other@example.invalid";
@@ -204,6 +211,23 @@ describe("delete", () => {
     expect(await deleteNote(id)).toBe(true);
     expect(await deleteNote(id)).toBe(false);
     expect(await titles()).toEqual(["Resta"]);
+  });
+});
+
+// Task 1.10: what the areas say when one of them cannot be deleted.
+describe("countNotesInArea", () => {
+  it("counts the notes of an area, archived ones included, only the user's", async () => {
+    await create({ area_id: studio });
+    const old = await create({ area_id: studio });
+    await archiveNote(old.id);
+    await create({ area_id: lavoro });
+    expect(await countNotesInArea(studio)).toBe(2);
+    expect(await countNotesInArea(archivedArea)).toBe(0);
+
+    session = other;
+    expect(await countNotesInArea(studio)).toBe(0);
+    session = ownerAal1;
+    expect(await countNotesInArea(studio)).toBe(0);
   });
 });
 
