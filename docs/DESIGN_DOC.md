@@ -151,7 +151,7 @@ Parte 1 (bozza; ogni tabella nasce con la sua migrazione nella fase indicata). T
 | name | text | Studio, Palestra/Sport, Progetti, Lavoro, Faccende, Vita personale, Tempo libero |
 | emoji, color | text | facoltativi; `color` è il nome di un colore della tavolozza (decisa in 1.8), non un esadecimale |
 | sort_order | int | |
-| archived | bool | un'area non si cancella, si archivia |
+| archived | bool | un'area si archivia; si elimina solo se nessun task e nessuna nota la usa (1.10) |
 
 `name` è unico per utente. Le 7 aree iniziali le crea la migrazione per gli utenti già presenti; per un utente creato
 dopo (es. in locale) si lancia lo stesso SQL, ripetibile, salvato nel repo. Le altre si creano dall'app (1.7): l'elenco
@@ -244,7 +244,7 @@ l'interfaccia.
 |---|---|
 | `anon` | nessuna riga di nessuna tabella; solo la pagina di login |
 | `authenticated` con sessione `aal1` (solo password) | nessuna riga di nessuna tabella: può solo completare la verifica del secondo fattore |
-| `authenticated` con sessione `aal2` (password + TOTP) | solo le proprie righe: `user_id = (select auth.uid())` in `using` e `with check`, per select, insert, update e delete (niente delete su `areas`; su `inbox_items` solo delle scartate) |
+| `authenticated` con sessione `aal2` (password + TOTP) | solo le proprie righe: `user_id = (select auth.uid())` in `using` e `with check`, per select, insert, update e delete (su `areas` solo di un'area che nessun task o nota usa, garantito dalla chiave esterna; su `inbox_items` solo delle scartate) |
 | `service_role` | bypassa la RLS: solo negli script (import Notion) e nei cron, lato server; mai nel browser né in `NEXT_PUBLIC_*` |
 
 **Come si applica `aal2`.** Su ogni tabella, oltre alle policy di proprietà (permissive), c'è una policy
@@ -259,7 +259,8 @@ tabelle, le policy `aal2` arrivano con la prima migrazione della fase 1.
 
 - **RLS attiva su ogni tabella** (regola 3), anche sulle tabelle segnaposto quando nascono.
 - **Nessuna tabella di membri** e nessuna funzione di appartenenza: il proprietario è `user_id`.
-- **Cancellazioni:** `areas` non ha policy di delete (si archivia). Per le altre tabelle la delete è permessa
+- **Cancellazioni:** un'area si elimina solo se nessun task e nessuna nota la usa: lo garantisce la chiave esterna
+  (`no action`), l'app conta e spiega ([ADR-0013](adr/0013-eliminazione-aree-vuote.md)). Le altre tabelle: delete
   solo al proprietario, e su `inbox_items` solo per le voci scartate; l'assistente non ha strumenti di cancellazione (§3.5).
 - **`user_id` non cambia:** l'update non può spostare una riga a un altro utente (`with check`).
 - **Funzioni `security definer`:** da evitare; se servono, `search_path` fissato e `grant execute` ristretto.
@@ -395,7 +396,8 @@ verificato.
 - [x] 1.7 Gestione aree: crea, modifica, riordina, archivia, ripristina; emoji suggerita dal nome (parole chiave, senza IA) e colore non usato da altre aree attive
 - [x] 1.8 Design, **subito dopo 1.1**: mockup in un file locale (dati inventati), scelta di una direzione, token in `app/globals.css`, tavolozza e colori delle 7 aree, componenti base, ADR
 - [x] 1.9 "Riporta in Inbox" dal task o dalla nota nati da una voce (non completati né archiviati), con conferma: trigger sulle voci smistate e funzioni transazionali
-- **Ordine:** 1.1 → 1.8 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.9.
+- [ ] 1.10 Eliminazione di un'area non usata da task e note (con conferma); se è usata, l'app dice quanti task e note la usano; migrazione nuova (ADR-0013)
+- **Ordine:** 1.1 → 1.8 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.9 → 1.10.
 - **Uscita:** una giornata intera gestita solo dall'app (cattura, smistamento manuale, completamento).
 
 **Fase 2 · Cattura e PWA**
@@ -474,6 +476,7 @@ routine, collegamento con i giorni di allenamento, strumenti per l'assistente.
 | [0010](adr/0010-reset-con-link-standard-pkce.md) | Reset della password con link standard e PKCE | Link standard di Supabase (modelli email non modificabili sul piano Free), `redirectTo` verso `/auth/confirm` sulla stessa origine da un elenco consentito, scambio del codice nello stesso browser; niente SMTP esterno |
 | [0011](adr/0011-smistamento-transazionale.md) | Smistamento dell'Inbox in un'unica transazione, con annullamento | Funzioni Postgres `security invoker`: smistare crea l'elemento e segna la voce, "Riporta in Inbox" lo elimina e riapre la voce; un trigger protegge le smistate |
 | [0012](adr/0012-direzione-visiva.md) | Direzione visiva "Vetro notturno" | Un solo accento ciano su blu profondo, vetro solo sopra il contenuto con ripiego opaco, tavolozza di 12 colori per le aree, menu "Altro" in alto, niente shadcn/ui in fase 1 |
+| [0013](adr/0013-eliminazione-aree-vuote.md) | Eliminazione delle aree solo se vuote | Policy e permesso di delete su `areas`; un'area usata da task o note la rifiuta la chiave esterna, l'app conta e spiega; l'archiviazione resta |
 
 ## 7. Domande aperte
 
