@@ -100,10 +100,11 @@ raccontare a un colloquio.
 |---|---|---|
 | Framework | **Next.js** (App Router), React | Cache Components e Partial Prefetching attivi: sessione solo dentro `<Suspense>`, niente `"use cache"` su dati per utente ([ADR-0008](adr/0008-cache-components.md)) |
 | Linguaggio | **TypeScript** | [ADR-0006](adr/0006-typescript.md); progetto ripartito da zero, [ADR-0005](adr/0005-ripartenza-da-zero.md) |
-| Stile | **Tailwind CSS v4**, token in `app/globals.css` (`@theme`) | [ADR-0007](adr/0007-stile-tailwind.md); shadcn/ui rimandato |
+| Stile | **Tailwind CSS v4**, token in `app/globals.css` (`@theme`) | [ADR-0007](adr/0007-stile-tailwind.md); direzione visiva [ADR-0012](adr/0012-direzione-visiva.md); shadcn/ui rimandato |
 | Runtime | **Node 26 LTS**, fissato in `engines` e `.nvmrc` | D19; si ripiega su Node 24 solo se una dipendenza è incompatibile |
 | Database | **Supabase** (Postgres + RLS), unica fonte di verità; progetto nuovo, piano Free, regione Francoforte (eu-central-1) | [ADR-0001](adr/0001-supabase-fonte-unica.md); D17 |
 | Autenticazione | Supabase Auth, email personale + password + **secondo fattore TOTP obbligatorio**, un solo utente, registrazioni chiuse | [ADR-0002](adr/0002-login-email-password.md); Google/Apple in futuro (F.1) |
+| Validazione e Markdown | `zod` per i dati in ingresso; `react-markdown` + `remark-gfm` per le note, senza HTML grezzo | dalla fase 1 |
 | IA | Claude API (SDK Anthropic), tool use | modello in `ANTHROPIC_MODEL`; scelta e budget: D7 |
 | Test | Vitest (+ Playwright per i flussi principali) | Claude sostituito da un finto; database di test locale |
 | Deploy | Vercel collegato al repo GitHub `personalAIhub`, dominio `*.vercel.app` (+ cron di Vercel per briefing/promemoria) | D20 |
@@ -148,9 +149,13 @@ Parte 1 (bozza; ogni tabella nasce con la sua migrazione nella fase indicata). T
 | Colonna | Tipo | Note |
 |---|---|---|
 | name | text | Studio, Palestra/Sport, Progetti, Lavoro, Faccende, Vita personale, Tempo libero |
-| emoji, color | text | |
+| emoji, color | text | facoltativi; `color` è il nome di un colore della tavolozza (decisa in 1.8), non un esadecimale |
 | sort_order | int | |
-| archived | bool | un'area non si cancella, si archivia |
+| archived | bool | un'area si archivia; si elimina solo se nessun task e nessuna nota la usa (1.10) |
+
+`name` è unico per utente. Le 7 aree iniziali le crea la migrazione per gli utenti già presenti; per un utente creato
+dopo (es. in locale) si lancia lo stesso SQL, ripetibile, salvato nel repo. Le altre si creano dall'app (1.7): l'elenco
+si legge sempre dal database, mai da un elenco fisso nel codice.
 
 **inbox_items** — cattura grezza (fase 1)
 | Colonna | Tipo | Note |
@@ -158,25 +163,41 @@ Parte 1 (bozza; ogni tabella nasce con la sua migrazione nella fase indicata). T
 | text | text | quello che ho scritto |
 | source | text | web, pwa, scorciatoia, (telegram) |
 | processed_at | timestamptz | null = da smistare |
-| result_type / result_id | text / uuid | dove è finita (task, nota, evento) |
+| result_type / result_id | text / uuid | dove è finita: `task`, `note`, `event` con l'id, oppure `discarded` senza id |
+
+Combinazioni ammesse (vincolo nel database): da smistare = tre campi vuoti; smistata = data, tipo e id; scartata = data
+e `discarded`, senza id. `result_id` non è una chiave esterna: se l'elemento viene eliminato resta come storico.
+Lo smistamento (crea l'elemento e segna la voce) è un'unica transazione in una funzione `security invoker`. Una voce
+scartata si ripristina o si elimina. Una smistata resta come storico: non si elimina e un trigger ne vieta la modifica,
+con una sola eccezione, il ritorno a "da smistare" quando il task o la nota non esiste più. "Riporta in Inbox" (1.9) usa
+questa eccezione: in un'unica transazione elimina il task o la nota e riporta la voce in Inbox con il testo originale;
+non vale per i task completati e le note archiviate.
+
+L'`id` può generarlo il browser. Un ritentativo della cattura non sovrascrive mai una voce esistente: stesso testo = già
+salvata; testo diverso = voce nuova, con un id derivato da id e testo della bozza, così ripetere lo stesso invio non
+crea doppioni.
+
+Limite noto: il divieto di assegnare un'area archiviata vale nei repository, non nel database; si riapre prima
+dell'import da Notion (fase 4, D13).
 
 **tasks** — ex To-Do List (fase 1)
 | Colonna | Tipo | Note |
 |---|---|---|
-| title, notes | text | |
-| status | enum | todo, in_progress, done (da Notion: Not started, …) |
-| priority | enum | alta, media, bassa |
-| due_date | date | scadenza senza ora |
-| area_id | fk areas | |
+| title, notes | text | titolo obbligatorio e non vuoto; notes facoltative |
+| status | enum | todo (predefinito), in_progress, done (da Notion: Not started, …) |
+| priority | enum, nullable | high, medium, low (a schermo: Alta, Media, Bassa); vuota = non ancora valutata |
+| due_date | date, nullable | scadenza senza ora |
+| area_id | fk areas, nullable | |
 | completed_at | timestamptz | |
 
 **notes** — ex Note & Risorse (fase 1)
 | Colonna | Tipo | Note |
 |---|---|---|
-| title, body | text | body in Markdown |
-| url | text | ex campo Link |
-| status | enum | idea, in_progress, archived |
-| area_id | fk areas | |
+| title, body | text | titolo obbligatorio e non vuoto; body facoltativo, in Markdown |
+| url | text, nullable | ex campo Link; solo `http` e `https` |
+| kind | enum | idea, resource, note (predefinito): Idea, Risorsa, Appunto ([ADR-0014](adr/0014-tipo-e-stato-delle-note.md)) |
+| status | enum | active (predefinito), archived |
+| area_id | fk areas, nullable | |
 
 **events** — appuntamenti, ex task con "Da calendarizzare = Yes" (fase 3)
 | Colonna | Tipo | Note |
@@ -224,11 +245,11 @@ l'interfaccia.
 |---|---|
 | `anon` | nessuna riga di nessuna tabella; solo la pagina di login |
 | `authenticated` con sessione `aal1` (solo password) | nessuna riga di nessuna tabella: può solo completare la verifica del secondo fattore |
-| `authenticated` con sessione `aal2` (password + TOTP) | solo le proprie righe: `user_id = (select auth.uid())` in `using` e `with check`, per select, insert, update e delete (niente delete su `areas`) |
+| `authenticated` con sessione `aal2` (password + TOTP) | solo le proprie righe: `user_id = (select auth.uid())` in `using` e `with check`, per select, insert, update e delete (su `areas` solo di un'area che nessun task o nota usa, garantito dalla chiave esterna; su `inbox_items` solo delle scartate) |
 | `service_role` | bypassa la RLS: solo negli script (import Notion) e nei cron, lato server; mai nel browser né in `NEXT_PUBLIC_*` |
 
 **Come si applica `aal2`.** Su ogni tabella, oltre alle policy di proprietà (permissive), c'è una policy
-`as restrictive` per il ruolo `authenticated` con `(select auth.jwt() ->> 'aal') = 'aal2'` in `using` e
+`as restrictive` per il ruolo `authenticated` con `((select auth.jwt()) ->> 'aal') = 'aal2'` in `using` e
 `with check`: le policy restrittive si combinano in AND con le altre, quindi senza `aal2` nessuna operazione
 passa, qualunque cosa dicano le policy di proprietà. Lo stesso controllo c'è nell'app, su pagine, route
 handler e server action (una sessione `aal1` viene mandata alla verifica del codice): l'app dà l'esperienza
@@ -239,8 +260,9 @@ tabelle, le policy `aal2` arrivano con la prima migrazione della fase 1.
 
 - **RLS attiva su ogni tabella** (regola 3), anche sulle tabelle segnaposto quando nascono.
 - **Nessuna tabella di membri** e nessuna funzione di appartenenza: il proprietario è `user_id`.
-- **Cancellazioni:** `areas` non ha policy di delete (si archivia). Per le altre tabelle la delete è permessa
-  solo al proprietario; l'assistente non ha strumenti di cancellazione (§3.5).
+- **Cancellazioni:** un'area si elimina solo se nessun task e nessuna nota la usa: lo garantisce la chiave esterna
+  (`no action`), l'app conta e spiega ([ADR-0013](adr/0013-eliminazione-aree-vuote.md)). Le altre tabelle: delete
+  solo al proprietario, e su `inbox_items` solo per le voci scartate; l'assistente non ha strumenti di cancellazione (§3.5).
 - **`user_id` non cambia:** l'update non può spostare una riga a un altro utente (`with check`).
 - **Funzioni `security definer`:** da evitare; se servono, `search_path` fissato e `grant execute` ristretto.
 - **Test:** ogni tabella ha un test in `tests/rls/` che prova che (1) un secondo utente non vede né modifica le
@@ -362,12 +384,22 @@ verificato.
 - **Uscita:** URL pubblico che chiede login e codice TOTP, senza possibilità di registrarsi; il fattore è registrato; una sessione con la sola password non arriva a nessuna pagina; dopo l'accesso, layout vuoto con la navigazione; test di login e secondo fattore verdi; `npm run check` verde.
 
 **Fase 1 · Nucleo SPACE**
-- [ ] 1.1 Migrazione: `areas` (con le 7 aree) e `tasks`, RLS (proprietà + `aal2` restrittiva) e test RLS
-- [ ] 1.2 Repository e pagine task: crea, modifica, completa, filtri per area/priorità/stato
-- [ ] 1.3 Migrazione + repository + pagina `notes` (Markdown, link)
-- [ ] 1.4 Migrazione `inbox_items`; pagina Inbox con smistamento manuale (→ task / nota)
-- [ ] 1.5 Vista **Oggi**: in ritardo, scadenze di oggi, conteggio Inbox
-- [ ] 1.6 Sezione "Collegamenti" nella navigazione: link alle pagine Notion di Allenamento e Programmi alimentari
+- [x] 1.1 Migrazione: `areas` (con le 7 aree) e `tasks`, RLS (proprietà + `aal2` restrittiva) e test RLS
+- [x] 1.2 Test che impone `requireAal2()` a pagine, server action e route handler; repository e pagine task: crea, modifica, completa, elimina, filtri per area (anche "Senza area")/priorità/stato
+- [x] 1.3 Migrazione + repository + pagina `notes` (Markdown, link)
+- [x] 1.4 Migrazione `inbox_items` e funzione di smistamento (ADR prima del codice); pagina Inbox con campo di cattura, smistamento manuale (→ task / nota), Scarta e vista "Scartate" (ripristina, elimina)
+  - Eccezione temporanea alla regola 7 (fino al 2.3): la cattura è un campo nella pagina Inbox con una sola bozza
+    salvata sul dispositivo; se l'invio fallisce il testo resta e si riprova a mano, senza coda né ritentativo
+    automatico.
+  - Gli appuntamenti restano in Inbox, o diventano task con scadenza, fino alla fase 3.
+- [x] 1.5 Vista **Oggi**: in ritardo, scadenze di oggi, conteggio Inbox
+- [x] 1.6 Pagina protetta "Collegamenti", raggiungibile dalla navigazione: link alle pagine Notion di Allenamento e Programmi alimentari (`NOTION_TRAINING_URL`, `NOTION_NUTRITION_URL`)
+- [x] 1.7 Gestione aree: crea, modifica, riordina, archivia, ripristina; emoji suggerita dal nome (parole chiave, senza IA) e colore non usato da altre aree attive
+- [x] 1.8 Design, **subito dopo 1.1**: mockup in un file locale (dati inventati), scelta di una direzione, token in `app/globals.css`, tavolozza e colori delle 7 aree, componenti base, ADR
+- [x] 1.9 "Riporta in Inbox" dal task o dalla nota nati da una voce (non completati né archiviati), con conferma: trigger sulle voci smistate e funzioni transazionali
+- [x] 1.10 Eliminazione di un'area non usata da task e note (con conferma); se è usata, l'app dice quanti task e note la usano; migrazione nuova (ADR-0013)
+- [x] 1.11 Tipo delle note (Idea, Risorsa, Appunto) separato dallo stato (Attiva, Archiviata): migrazione nuova, filtro per tipo, pulsanti di stato nella pagina della nota (ADR-0014)
+- **Ordine:** 1.1 → 1.8 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.9 → 1.10 → 1.11.
 - **Uscita:** una giornata intera gestita solo dall'app (cattura, smistamento manuale, completamento).
 
 **Fase 2 · Cattura e PWA**
@@ -444,6 +476,10 @@ routine, collegamento con i giorni di allenamento, strumenti per l'assistente.
 | [0008](adr/0008-cache-components.md) | Cache Components e Partial Prefetching attivi da subito | Guscio statico senza dati personali, sessione letta solo dentro `<Suspense>` o in route handler/server action, nessun `"use cache"` su dati per utente |
 | [0009](adr/0009-recupero-con-secondo-fattore.md) | Recupero della password con il secondo fattore | Il link di recupero apre una sessione `aal1`: prima della nuova password serve il codice TOTP (`/auth/confirm` → `/mfa/verify` → `/reset-password/new`); senza telefono niente reset dall'app |
 | [0010](adr/0010-reset-con-link-standard-pkce.md) | Reset della password con link standard e PKCE | Link standard di Supabase (modelli email non modificabili sul piano Free), `redirectTo` verso `/auth/confirm` sulla stessa origine da un elenco consentito, scambio del codice nello stesso browser; niente SMTP esterno |
+| [0011](adr/0011-smistamento-transazionale.md) | Smistamento dell'Inbox in un'unica transazione, con annullamento | Funzioni Postgres `security invoker`: smistare crea l'elemento e segna la voce, "Riporta in Inbox" lo elimina e riapre la voce; un trigger protegge le smistate |
+| [0012](adr/0012-direzione-visiva.md) | Direzione visiva "Vetro notturno" | Un solo accento ciano su blu profondo, vetro solo sopra il contenuto con ripiego opaco, tavolozza di 12 colori per le aree, menu "Altro" in alto, niente shadcn/ui in fase 1 |
+| [0013](adr/0013-eliminazione-aree-vuote.md) | Eliminazione delle aree solo se vuote | Policy e permesso di delete su `areas`; un'area usata da task o note la rifiuta la chiave esterna, l'app conta e spiega; l'archiviazione resta |
+| [0014](adr/0014-tipo-e-stato-delle-note.md) | Tipo e stato delle note separati | `kind` (Idea, Risorsa, Appunto) e `status` ridotto ad Attiva/Archiviata; migrazione nuova, righe esistenti → Idea attiva |
 
 ## 7. Domande aperte
 

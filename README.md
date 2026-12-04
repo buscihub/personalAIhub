@@ -25,7 +25,9 @@ Si entra solo con l'account esistente: non c'è registrazione.
 4. Copia `.env.example` in `.env.local` e compila `NEXT_PUBLIC_SUPABASE_URL` (API_URL),
    `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (PUBLISHABLE_KEY) e `SUPABASE_SECRET_KEY` (SECRET_KEY) con i valori
    dello stack **locale**. `.env.local` non va mai su Git; i valori del progetto cloud stanno solo nelle
-   variabili d'ambiente di Vercel.
+   variabili d'ambiente di Vercel. Facoltative: `NOTION_TRAINING_URL` e `NOTION_NUTRITION_URL`, gli indirizzi
+   `https` delle pagine Notion aperte da "Collegamenti" (menu "Altro"); senza, la pagina dice "Non configurato".
+   Sono private: le legge solo il server, quindi niente prefisso `NEXT_PUBLIC_`.
 5. `npm run dev` e apri http://localhost:3000.
 6. L'unico utente si crea dalla dashboard di Supabase (Studio locale, indirizzo in `supabase status`): nell'app
    non c'è registrazione. Al primo accesso l'app chiede di registrare il secondo fattore in Google
@@ -33,8 +35,23 @@ Si entra solo con l'account esistente: non c'è registrazione.
    Il link di reset va aperto nello stesso browser da cui è stato chiesto. Nel cloud le email partono solo verso
    gli indirizzi del team Supabase (piano Free, senza SMTP proprio) e con un limite basso di invii l'ora:
    vedi [ADR-0010](docs/adr/0010-reset-con-link-standard-pkce.md).
+7. Crea le 7 aree iniziali per l'utente appena creato (vedi sotto).
 
 Per fermare lo stack: `supabase stop`.
+
+### Aree iniziali in locale
+
+La migrazione crea le 7 aree solo per gli utenti che esistono quando viene applicata. In locale l'utente nasce dopo,
+quindi, creato l'utente:
+
+```sh
+supabase db query --file supabase/default_areas.sql
+```
+
+Il comando si può ripetere: le aree con un nome già presente non cambiano (una rinominata torna invece col nome
+originale). Lo script assegna anche il colore di ogni area ([ADR-0012](docs/adr/0012-direzione-visiva.md)); la
+migrazione `area_colors` lo imposta sulle aree esistenti che ne sono prive. `supabase db reset` riapplica le
+migrazioni e cancella tutti i dati locali: dopo, ricrea l'utente e rilancia il comando.
 
 ## Comandi
 
@@ -45,7 +62,7 @@ Per fermare lo stack: `supabase stop`.
 | `npm run build` | build di produzione |
 | `npm run check` | lint, typecheck, formattazione e test: deve essere verde a ogni modifica |
 | `npm run test:db` | test sul database locale (richiede `supabase start`; non fa parte di `check`) |
-| `npm run test:e2e` | test Playwright di login, secondo fattore e navigazione contro lo stack locale (richiede `supabase start` e, una volta, `npx playwright install chromium`; non fa parte di `check`) |
+| `npm run test:e2e` | test Playwright di login, secondo fattore, navigazione, task, note, Inbox, Oggi, menu "Altro", Collegamenti, Aree e ritorno in Inbox contro lo stack locale (richiede `supabase start` e, una volta, `npx playwright install chromium`; non fa parte di `check`) |
 | `npm run db:types` | rigenera `lib/db/database.types.ts` dallo stack locale |
 | `npm run format` | formatta il codice con Prettier |
 

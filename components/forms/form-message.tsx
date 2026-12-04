@@ -11,7 +11,7 @@ export function FormMessage({
     <p
       role={tone === "error" ? "alert" : "status"}
       className={
-        tone === "error" ? "text-sm text-red-600" : "text-sm text-muted"
+        tone === "error" ? "text-sm text-danger" : "text-sm text-muted"
       }
     >
       {message}

@@ -2,7 +2,8 @@
 
 import { useActionState } from "react";
 import { FormMessage } from "@/components/forms/form-message";
-import { buttonClass, inputClass, labelClass } from "@/components/forms/styles";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { requestReset, type ResetRequestState } from "./actions";
 
 const initialState: ResetRequestState = { sent: false };
@@ -15,16 +16,13 @@ export function RequestResetForm() {
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
-      <label className={labelClass}>
-        Email
-        <input
-          name="email"
-          type="email"
-          autoComplete="username"
-          required
-          className={inputClass}
-        />
-      </label>
+      <Field
+        label="Email"
+        name="email"
+        type="email"
+        autoComplete="username"
+        required
+      />
       <FormMessage message={state.error ?? null} tone="error" />
       <FormMessage
         message={
@@ -34,9 +32,9 @@ export function RequestResetForm() {
         }
         tone="info"
       />
-      <button type="submit" disabled={pending} className={buttonClass}>
+      <Button type="submit" disabled={pending}>
         {pending ? "Invio…" : "Invia il link"}
-      </button>
+      </Button>
     </form>
   );
 }

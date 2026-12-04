@@ -1,5 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
-import { currentPath, loginWithPassword, submitCode } from "./helpers/pages";
+import {
+  currentPath,
+  logOut,
+  loginWithPassword,
+  submitCode,
+} from "./helpers/pages";
 import {
   clearInbox,
   createTestUser,
@@ -12,7 +17,7 @@ import {
   strongPassword,
   type TestUser,
 } from "./helpers/supabase";
-import { totpCode, wrongCode } from "./helpers/totp";
+import { totpCode, wrongCode } from "@/tests/helpers/totp";
 
 // Task 0.5: login → TOTP against the local stack. Each test has its own user, deleted at the end.
 
@@ -64,7 +69,7 @@ test("first login: TOTP enrollment, then access; later logins ask for the code",
   expect(factors[0].id).not.toBe(leftover);
 
   // Logout → login: the password alone is not enough any more.
-  await page.getByRole("button", { name: "Esci" }).click();
+  await logOut(page);
   await expect(page).toHaveURL(/\/login$/);
   await loginWithPassword(page, user);
   await expect(page).toHaveURL(/\/mfa\/verify$/);
@@ -137,6 +142,7 @@ test("an aal1 session (password only) reaches no protected page", async ({
     ["/reset-password/new", "/mfa/verify?next=%2Freset-password%2Fnew"],
     ["/inbox", "/mfa/verify?next=%2Finbox"],
     ["/task", "/mfa/verify?next=%2Ftask"],
+    ["/task/1", "/mfa/verify?next=%2Ftask%2F1"],
     ["/revisioni", "/mfa/verify?next=%2Frevisioni"],
   ]) {
     await page.goto(path);

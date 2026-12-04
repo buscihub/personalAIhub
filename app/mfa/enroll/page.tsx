@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { logout } from "@/app/auth/actions";
 import { FormMessage } from "@/components/forms/form-message";
+import { authPageClass, textActionClass } from "@/components/forms/styles";
 import { getFactorStatus, startTotpEnrollment } from "@/lib/core/auth";
 import {
   MFA_VERIFY_PATH,
@@ -26,8 +27,8 @@ export default function MfaEnrollPage({
   searchParams,
 }: PageProps<"/mfa/enroll">) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-4">
-      <h1 className="text-2xl font-semibold">
+    <main className={authPageClass}>
+      <h1 className="text-3xl font-bold tracking-tight">
         Attiva la verifica in due passaggi
       </h1>
       <p className="text-sm text-muted">
@@ -38,7 +39,7 @@ export default function MfaEnrollPage({
         <EnrollStep searchParams={searchParams} />
       </Suspense>
       <form action={logout}>
-        <button type="submit" className="text-sm text-accent">
+        <button type="submit" className={textActionClass}>
           Esci
         </button>
       </form>
@@ -77,7 +78,7 @@ async function EnrollStep({
         alt="Codice QR per Google Authenticator"
         width={192}
         height={192}
-        className="self-center rounded-md bg-white p-2"
+        className="self-center rounded-md bg-qr p-2"
       />
       <p className="text-sm text-muted">
         Chiave:{" "}
