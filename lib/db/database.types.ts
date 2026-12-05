@@ -110,6 +110,7 @@ export type Database = {
       };
       notes: {
         Row: {
+          abandon_reason: string | null;
           area_id: string | null;
           body: string | null;
           created_at: string;
@@ -123,6 +124,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          abandon_reason?: string | null;
           area_id?: string | null;
           body?: string | null;
           created_at?: string;
@@ -135,6 +137,7 @@ export type Database = {
           user_id?: string;
         };
         Update: {
+          abandon_reason?: string | null;
           area_id?: string | null;
           body?: string | null;
           created_at?: string;
@@ -241,7 +244,7 @@ export type Database = {
     };
     Enums: {
       note_kind: "idea" | "resource" | "note";
-      note_status: "active" | "archived";
+      note_status: "active" | "abandoned";
       task_priority: "high" | "medium" | "low";
       task_status: "todo" | "in_progress" | "done" | "skipped";
     };
@@ -375,7 +378,7 @@ export const Constants = {
   public: {
     Enums: {
       note_kind: ["idea", "resource", "note"],
-      note_status: ["active", "archived"],
+      note_status: ["active", "abandoned"],
       task_priority: ["high", "medium", "low"],
       task_status: ["todo", "in_progress", "done", "skipped"],
     },

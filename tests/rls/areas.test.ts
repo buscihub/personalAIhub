@@ -305,7 +305,7 @@ describe("deleting an area", () => {
     },
   );
 
-  it("is refused for an area used only by a done task or an archived note", async () => {
+  it("is refused for an area used only by a done task or an abandoned note", async () => {
     const id = await areaUsedBy("Old things", "nothing");
     await ownerAal2
       .from("tasks")
@@ -317,7 +317,7 @@ describe("deleting an area", () => {
     await ownerAal2.from("tasks").delete().eq("area_id", id).throwOnError();
     await ownerAal2
       .from("notes")
-      .insert({ title: "Archived", area_id: id, status: "archived" })
+      .insert({ title: "Abandoned", area_id: id, status: "abandoned" })
       .throwOnError();
     const { error: noteError } = await ownerAal2
       .from("areas")

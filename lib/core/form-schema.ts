@@ -25,6 +25,16 @@ export const longTextSchema = z
   .transform((text) => text.replaceAll("\r\n", "\n"))
   .transform((text) => (text.trim() === "" ? null : text));
 
+// Why something was closed (a skipped task, an abandoned note): optional. Trimmed, and nothing but
+// white space is no reason (null), as the database wants: its checks refuse a blank reason. No
+// length limit, like the other long texts. A request without the field closes without a reason:
+// unlike an edit, there is nothing to erase.
+export const reasonSchema = z
+  .string({ error: "Testo non valido." })
+  .optional()
+  // Browsers send the line breaks of a textarea as CRLF.
+  .transform((text) => text?.replaceAll("\r\n", "\n").trim() || null);
+
 export const areaIdSchema = optional(z.guid(choiceError));
 
 // A filter that makes no sense (an old link, a hand-written URL, a repeated parameter) is ignored.

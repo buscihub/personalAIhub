@@ -279,9 +279,15 @@ test("the button is only for what was born from an item and is not over", async 
   await expect(backButton(page)).toHaveCount(1);
   await main(page)
     .getByRole("group", { name: "Stato" })
-    .getByRole("button", { name: "Archiviata" })
+    .getByRole("button", { name: "Abbandonata" })
     .click();
-  await expect(main(page).getByText("Archiviata")).toBeVisible();
+  await page
+    .getByRole("dialog", { name: "Abbandonare la nota?" })
+    .getByRole("button", { name: "Abbandona la nota" })
+    .click();
+  await expect(
+    main(page).getByText("Abbandonata, senza motivo."),
+  ).toBeVisible();
   await expect(backButton(page)).toHaveCount(0);
 });
 
@@ -308,7 +314,7 @@ for (const { kind, table, path } of [
     await (
       table === "tasks"
         ? adminClient().from("tasks").update({ status: "done" })
-        : adminClient().from("notes").update({ status: "archived" })
+        : adminClient().from("notes").update({ status: "abandoned" })
     )
       .eq("id", id)
       .throwOnError();

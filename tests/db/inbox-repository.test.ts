@@ -605,7 +605,7 @@ describe.each([
     table: "notes",
     giveBack: returnNoteToInbox,
     otherWay: returnTaskToInbox,
-    end: () => owner.from("notes").update({ status: "archived" }),
+    end: () => owner.from("notes").update({ status: "abandoned" }),
     createDirectly: () =>
       owner.from("notes").insert({ title: "Diretta" }).select("id").single(),
   },

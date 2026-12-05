@@ -268,7 +268,7 @@ export async function returnTaskToInbox(id: string): Promise<boolean> {
   return isReturned(error);
 }
 
-// The same for a note. False if it is archived, gone, or not born from an item.
+// The same for a note. False if it is abandoned, gone, or not born from an item.
 export async function returnNoteToInbox(id: string): Promise<boolean> {
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.rpc("return_note_to_inbox", {

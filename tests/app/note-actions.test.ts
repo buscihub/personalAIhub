@@ -58,8 +58,9 @@ const note = { id: ID, title: "Libro" };
 // A valid request for each action.
 const requests = {
   createNoteAction: formData(fields),
-  updateNoteAction: formData({ ...fields, id: ID, status: "archived" }),
-  setNoteStatusAction: formData({ id: ID, status: "archived" }),
+  updateNoteAction: formData({ ...fields, id: ID, status: "abandoned" }),
+  abandonNoteAction: formData({ id: ID, reason: "Non serve" }),
+  activateNoteAction: formData({ id: ID }),
   deleteNoteAction: formData({ id: ID }),
 };
 const names = Object.keys(requests) as (keyof typeof requests)[];
@@ -77,6 +78,7 @@ beforeEach(() => {
   repository.createNote.mockResolvedValue({ ok: true, note });
   repository.updateNote.mockResolvedValue({ ok: true, note });
   repository.deleteNote.mockResolvedValue(true);
+  repository.setNoteStatus.mockResolvedValue({ ok: true });
 });
 
 describe.each(names)("%s", (name) => {
@@ -113,7 +115,7 @@ describe("createNoteAction", () => {
   });
 
   it("needs a kind of the notes", async () => {
-    for (const kind of ["archived", "", "todo"]) {
+    for (const kind of ["abandoned", "", "todo"]) {
       expect(
         await actions.createNoteAction(formData({ ...fields, kind })),
       ).toEqual({ fieldErrors: { kind: expect.any(String) } });
@@ -127,7 +129,9 @@ describe("createNoteAction", () => {
   });
 
   it("always starts a note active: a status sent along is ignored", async () => {
-    await actions.createNoteAction(formData({ ...fields, status: "archived" }));
+    await actions.createNoteAction(
+      formData({ ...fields, status: "abandoned" }),
+    );
     expect(repository.createNote).toHaveBeenCalledWith(values);
   });
 
@@ -180,7 +184,7 @@ describe("updateNoteAction", () => {
     });
     expect(repository.updateNote).toHaveBeenCalledWith(ID, {
       ...values,
-      status: "archived",
+      status: "abandoned",
     });
     expect(refresh).toHaveBeenCalledOnce();
   });
@@ -201,33 +205,115 @@ describe("updateNoteAction", () => {
     expect(state.error).toMatch(/non esiste più/);
   });
 
+  // Task 1.13: Abbandonata from an old page, for a note made active again meanwhile.
+  it("says that the status changed meanwhile, and refreshes nothing", async () => {
+    repository.updateNote.mockResolvedValue({
+      ok: false,
+      reason: "not_allowed",
+    });
+    const state = await actions.updateNoteAction(requests.updateNoteAction);
+    expect(state.error).toMatch(/è cambiato nel frattempo/);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("refuses a status that notes no longer have", async () => {
+    const state = await actions.updateNoteAction(
+      formData({ ...fields, id: ID, status: "archived" }),
+    );
+    expect(state.fieldErrors?.status).toEqual(expect.any(String));
+    expectNoWork();
+  });
+
   it("refuses an id that is not one", async () => {
     const state = await actions.updateNoteAction(
-      formData({ ...fields, id: "1", status: "archived" }),
+      formData({ ...fields, id: "1", status: "abandoned" }),
     );
     expect(state.error).toMatch(/non esiste più/);
     expectNoWork();
   });
 });
 
-describe("setNoteStatusAction", () => {
-  it.each(["active", "archived"])(
-    "sets %s and refreshes the page",
-    async (status) => {
-      await actions.setNoteStatusAction(formData({ id: ID, status }));
-      expect(repository.setNoteStatus).toHaveBeenCalledWith(ID, status);
-      expect(refresh).toHaveBeenCalledOnce();
-    },
-  );
+// Task 1.13 (ADR-0015, ADR-0016).
+describe("abandonNoteAction", () => {
+  it("abandons with the reason, trimmed, and refreshes the page", async () => {
+    expect(
+      await actions.abandonNoteAction(
+        formData({ id: ID, reason: " Non serve\r\npiù " }),
+      ),
+    ).toEqual({ error: null });
+    expect(repository.setNoteStatus).toHaveBeenCalledWith(ID, {
+      status: "abandoned",
+      reason: "Non serve\npiù",
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
 
-  it.each<Record<string, string>>([
-    { id: "1", status: "active" },
-    { id: ID, status: "idea" },
-    { id: ID, status: "done" },
-    { id: ID, status: "" },
-    { id: ID },
-  ])("writes nothing for %j", async (fields) => {
-    await actions.setNoteStatusAction(formData(fields));
+  it("abandons without a reason: blank, or no field at all", async () => {
+    await actions.abandonNoteAction(formData({ id: ID, reason: "  " }));
+    await actions.abandonNoteAction(formData({ id: ID }));
+    for (const call of repository.setNoteStatus.mock.calls)
+      expect(call).toEqual([ID, { status: "abandoned", reason: null }]);
+  });
+
+  it("says that the note is no longer active, and refreshes nothing", async () => {
+    repository.setNoteStatus.mockResolvedValue({
+      ok: false,
+      reason: "not_allowed",
+    });
+    expect(
+      (await actions.abandonNoteAction(requests.abandonNoteAction)).error,
+    ).toMatch(/non è più attiva/);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("says that the note is gone", async () => {
+    repository.setNoteStatus.mockResolvedValue({
+      ok: false,
+      reason: "not_found",
+    });
+    expect(
+      (await actions.abandonNoteAction(requests.abandonNoteAction)).error,
+    ).toMatch(/non esiste più/);
+  });
+
+  it("refuses an id that is not one", async () => {
+    expect(
+      (await actions.abandonNoteAction(formData({ id: "x", reason: "" })))
+        .error,
+    ).toMatch(/non esiste più/);
+    expectNoWork();
+  });
+});
+
+describe("activateNoteAction", () => {
+  it("makes the note active and refreshes the page", async () => {
+    await actions.activateNoteAction(requests.activateNoteAction);
+    expect(repository.setNoteStatus).toHaveBeenCalledWith(ID, {
+      status: "active",
+    });
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a reason sent along: it goes only with Abbandonata", async () => {
+    await actions.activateNoteAction(formData({ id: ID, reason: "x" }));
+    expect(repository.setNoteStatus).toHaveBeenCalledWith(ID, {
+      status: "active",
+    });
+  });
+
+  it("refreshes the page when nothing changed (changed meanwhile)", async () => {
+    repository.setNoteStatus.mockResolvedValue({
+      ok: false,
+      reason: "not_allowed",
+    });
+    await expect(
+      actions.activateNoteAction(requests.activateNoteAction),
+    ).resolves.toBeUndefined();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("writes nothing for an id that is not one", async () => {
+    await actions.activateNoteAction(formData({ id: "x" }));
     expect(repository.setNoteStatus).not.toHaveBeenCalled();
   });
 });

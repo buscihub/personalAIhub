@@ -8,6 +8,7 @@ import {
   idSchema,
   longTextSchema,
   optional,
+  reasonSchema,
   titleSchema,
 } from "@/lib/core/form-schema";
 import {
@@ -58,18 +59,10 @@ export const taskCheckSchema = z.object({
   done: z.enum(["true", "false"]).transform((value) => value === "true"),
 });
 
-// Why a task is skipped: optional. Trimmed, and nothing but white space is no reason (null), as the
-// database wants: its check refuses a blank reason. No length limit, like the other long texts.
-// A request without the field skips without a reason: unlike an edit, there is nothing to erase.
-export const skipReasonSchema = z
-  .string({ error: "Testo non valido." })
-  .optional()
-  // Browsers send the line breaks of a textarea as CRLF.
-  .transform((text) => text?.replaceAll("\r\n", "\n").trim() || null);
-
+// Skipping, with an optional reason.
 export const taskSkipSchema = z.object({
   id: idSchema,
-  reason: skipReasonSchema,
+  reason: reasonSchema,
 });
 
 const filtersSchema = z.object({

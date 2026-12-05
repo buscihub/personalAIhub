@@ -7,6 +7,14 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-05 — 1.13 Note abbandonate
+
+- Migrazioni: `supabase/migrations/20261202181737_note_kind.sql` modificata prima di arrivare nel cloud: `note_status` diventa `active` / `abandoned` (le archiviate diventano abbandonate, senza motivo; le idee e le note in corso diventano attive); `return_note_to_inbox` lavora solo su note attive. Nuova `supabase/migrations/20261205101626_note_abandoned.sql`: colonna `notes.abandon_reason` con vincolo (motivo solo su note abbandonate, non vuoto), trigger `notes_clear_abandon_reason` (tornando attiva, la nota perde il motivo). `lib/db/database.types.ts` aggiornato. ADR-0016 (note senza archivio); spuntato 1.13 in §5.1 del design doc. La conversione delle note esistenti è stata verificata a mano, non con un test automatico.
+- Repository (`lib/modules/organizzazione/notes/repository.ts`): `setNoteStatus(id, target)` scrive solo se la nota è ancora nello stato di partenza (attiva per abbandonare, abbandonata per riattivare), con esito `not_allowed` o `not_found`; `updateNote` scrive lo stato "Abbandonata" solo su una nota già abbandonata, mai per scelta dal modulo di modifica. La lista predefinita mostra solo note attive. `notes/schema.ts`: `noteAbandonSchema` (id e motivo facoltativo). `lib/core/form-schema.ts`: `reasonSchema`, condiviso con `taskSkipSchema` in `tasks/schema.ts`.
+- Azioni (`app/(organizzazione)/note/actions.ts`): `abandonNoteAction` (con motivo, l'errore compare nella conferma) e `activateNoteAction`; messaggi in `note/messages.ts`.
+- Pagina della nota (`app/(organizzazione)/note/[id]/page.tsx`): "Attiva" e "Abbandonata" (la seconda con conferma e campo motivo facoltativo); per una nota abbandonata il motivo è mostrato, o si legge "senza motivo"; "Riporta in Inbox" solo per note attive; "Elimina" con conferma. Filtro in `note-filters.tsx`: Attive / Abbandonate / Tutte.
+- Test: aggiornati `tests/app/note-actions.test.ts`, `tests/db/notes-repository.test.ts`, `tests/db/areas-repository.test.ts`, `tests/db/inbox-repository.test.ts`, `tests/e2e/back-to-inbox.spec.ts`, `tests/e2e/notes.spec.ts`, `tests/modules/notes-schema.test.ts`, `tests/rls/areas.test.ts`, `tests/rls/functions.test.ts`, `tests/rls/inbox-items.test.ts`, `tests/rls/notes.test.ts`, `tests/rls/tasks.test.ts`.
+
 ## 2026-12-05 — 1.12 Task saltati
 
 - Migrazioni in due file: `supabase/migrations/20261204132918_task_skipped_value.sql` (valore `skipped` nell'enum `task_status`) e `supabase/migrations/20261204132920_task_skipped.sql` (colonna `tasks.skip_reason` con vincolo, trigger `tasks_clear_skip_reason`, `return_task_to_inbox` solo per task `todo` e `in_progress`). `lib/db/database.types.ts` aggiornato. ADR-0015 con la regola "saltato e completato si escludono"; spuntato 1.12 in §5.1 del design doc.

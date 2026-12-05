@@ -50,7 +50,7 @@ export function NoteFilters({
         defaultValue={filters.status === "active" ? "" : (filters.status ?? "")}
       >
         <option value="">Attive</option>
-        <option value="archived">{STATUS_LABELS.archived}</option>
+        <option value="abandoned">Abbandonate</option>
         <option value={ANY_STATUS}>Tutte</option>
       </Field>
     </FilterPanel>

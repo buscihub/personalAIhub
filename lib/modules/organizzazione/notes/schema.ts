@@ -8,6 +8,7 @@ import {
   idSchema,
   longTextSchema,
   optional,
+  reasonSchema,
   titleSchema,
 } from "@/lib/core/form-schema";
 import {
@@ -61,10 +62,11 @@ export type NewNote = z.infer<typeof newNoteSchema>;
 export type CreatedNote = NewNote & { kind?: z.infer<typeof kindSchema> };
 export type NoteChanges = z.infer<typeof noteChangesSchema>;
 
-// The status buttons of a note's page: the status to set, not "next".
-export const noteStatusSchema = z.object({
+// "Abbandonata" on a note's page, with an optional reason (ADR-0015). Going back to "Attiva" needs
+// only the id.
+export const noteAbandonSchema = z.object({
   id: idSchema,
-  status: z.enum(NOTE_STATUSES, choiceError),
+  reason: reasonSchema,
 });
 
 const filtersSchema = z.object({

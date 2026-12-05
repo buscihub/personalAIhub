@@ -104,6 +104,11 @@ async function create(fields: Partial<NewNote> = {}) {
   return result.note;
 }
 
+// Task 1.13: the two ways between the statuses (ADR-0016).
+const abandon = (id: string, reason: string | null = null) =>
+  setNoteStatus(id, { status: "abandoned", reason });
+const activate = (id: string) => setNoteStatus(id, { status: "active" });
+
 const titles = async (...filters: Parameters<typeof listNotes>) =>
   (await listNotes(...filters)).map(({ title }) => title);
 
@@ -171,7 +176,7 @@ describe("update", () => {
     const changes = {
       ...newNote({ title: "Film", body: "Testo", url: "http://example.com" }),
       kind: "resource" as const,
-      status: "archived" as const,
+      status: "active" as const,
     };
     const result = await updateNote(id, changes);
     if (!result.ok) throw new Error(result.reason);
@@ -186,7 +191,7 @@ describe("update", () => {
       await updateNote(note.id, {
         ...newNote({ title: "Altro", area_id: otherArea }),
         kind: "note",
-        status: "archived",
+        status: "active",
       }),
     ).toEqual({ ok: false, reason: "unknown_area" });
     expect(await getNote(note.id)).toEqual(note);
@@ -207,38 +212,107 @@ describe("update", () => {
 });
 
 describe("status", () => {
-  it("archives, and leaves alone what is already archived", async () => {
-    const { id } = await create();
-    await setNoteStatus(id, "archived");
-    const archived = await getNote(id);
-    expect(archived?.status).toBe("archived");
-    await setNoteStatus(id, "archived");
-    expect(await getNote(id)).toEqual(archived);
+  const changes = (status: "active" | "abandoned") => ({
+    ...newNote({ title: "Cambiata" }),
+    kind: "idea" as const,
+    status,
   });
 
-  it("does nothing for a note that is gone", async () => {
-    await expect(setNoteStatus(NO_ONE, "archived")).resolves.toBeUndefined();
-  });
-
-  it("is undone by the status", async () => {
-    const { id } = await create();
-    await setNoteStatus(id, "archived");
-    await updateNote(id, { ...newNote(), kind: "note", status: "active" });
-    expect(await titles()).toEqual(["Libro"]);
-  });
-
-  it("goes to archived and back, touching nothing else", async () => {
+  it("abandons an active note, with a reason, touching nothing else", async () => {
     const { id } = await create({ body: "testo", url: "https://example.com" });
     const before = await getNote(id);
-    for (const status of ["archived", "active"] as const) {
-      await setNoteStatus(id, status);
-      const after = await getNote(id);
-      expect(after).toEqual({
-        ...before,
-        status,
-        updated_at: after?.updated_at,
+    expect(await abandon(id, "Non serve più")).toEqual({ ok: true });
+    const after = await getNote(id);
+    expect(after).toEqual({
+      ...before,
+      status: "abandoned",
+      abandon_reason: "Non serve più",
+      updated_at: after?.updated_at,
+    });
+    expect(after?.updated_at).not.toBe(before?.updated_at);
+  });
+
+  it.each(["idea", "resource", "note"] as const)(
+    "abandons a note of kind %s, without a reason",
+    async (kind) => {
+      const result = await createNote({ ...newNote(), kind });
+      if (!result.ok) throw new Error(result.reason);
+      expect(await abandon(result.note.id)).toEqual({ ok: true });
+      expect(await getNote(result.note.id)).toMatchObject({
+        kind,
+        status: "abandoned",
+        abandon_reason: null,
       });
-    }
+    },
+  );
+
+  it("makes it active again and clears the reason, touching nothing else", async () => {
+    const { id } = await create({ body: "testo" });
+    const before = await getNote(id);
+    await abandon(id, "Per ora no");
+    expect(await activate(id)).toEqual({ ok: true });
+    const after = await getNote(id);
+    expect(after).toEqual({ ...before, updated_at: after?.updated_at });
+    expect(after?.abandon_reason).toBeNull();
+  });
+
+  it("does not abandon again a note already abandoned: the reason stays", async () => {
+    const { id } = await create();
+    await abandon(id, "Primo motivo");
+    const abandoned = await getNote(id);
+    expect(await abandon(id, "Secondo motivo")).toEqual({
+      ok: false,
+      reason: "not_allowed",
+    });
+    expect(await getNote(id)).toEqual(abandoned);
+  });
+
+  it("leaves an active note as it is when asked to make it active", async () => {
+    const note = await create();
+    expect(await activate(note.id)).toEqual({
+      ok: false,
+      reason: "not_allowed",
+    });
+    expect(await getNote(note.id)).toEqual(note);
+  });
+
+  it("says that a note is gone", async () => {
+    const gone = { ok: false, reason: "not_found" };
+    expect(await abandon(NO_ONE, "x")).toEqual(gone);
+    expect(await activate(NO_ONE)).toEqual(gone);
+  });
+
+  it("is undone by the edit form too, which clears the reason", async () => {
+    const { id } = await create();
+    await abandon(id, "Motivo");
+    expect(await updateNote(id, changes("active"))).toMatchObject({
+      ok: true,
+      note: { status: "active", abandon_reason: null },
+    });
+    expect(await titles()).toEqual(["Cambiata"]);
+  });
+
+  it("is kept by the edit form, reason included, for an abandoned note", async () => {
+    const { id } = await create();
+    await abandon(id, "Motivo");
+    expect(await updateNote(id, changes("abandoned"))).toMatchObject({
+      ok: true,
+      note: {
+        title: "Cambiata",
+        status: "abandoned",
+        abandon_reason: "Motivo",
+      },
+    });
+  });
+
+  it("is not chosen from the edit form: an active note stays as it is", async () => {
+    // An old page that still shows the note abandoned, made active meanwhile.
+    const note = await create();
+    expect(await updateNote(note.id, changes("abandoned"))).toEqual({
+      ok: false,
+      reason: "not_allowed",
+    });
+    expect(await getNote(note.id)).toEqual(note);
   });
 });
 
@@ -254,10 +328,10 @@ describe("delete", () => {
 
 // Task 1.10: what the areas say when one of them cannot be deleted.
 describe("countNotesInArea", () => {
-  it("counts the notes of an area, archived ones included, only the user's", async () => {
+  it("counts the notes of an area, abandoned ones included, only the user's", async () => {
     await create({ area_id: studio });
     const old = await create({ area_id: studio });
-    await setNoteStatus(old.id, "archived");
+    await abandon(old.id);
     await create({ area_id: lavoro });
     expect(await countNotesInArea(studio)).toBe(2);
     expect(await countNotesInArea(archivedArea)).toBe(0);
@@ -285,15 +359,15 @@ describe("list", () => {
     expect(notes[0]).not.toHaveProperty("body");
   });
 
-  it("hides the archived notes unless asked for", async () => {
+  it("hides the abandoned notes unless asked for", async () => {
     await create({ title: "attiva" });
-    const archived = await create({ title: "archiviata" });
-    await setNoteStatus(archived.id, "archived");
+    const abandoned = await create({ title: "abbandonata" });
+    await abandon(abandoned.id, "Motivo");
 
     expect(await titles()).toEqual(["attiva"]);
     expect(await titles({ status: "active" })).toEqual(["attiva"]);
-    expect(await titles({ status: "archived" })).toEqual(["archiviata"]);
-    expect(await titles({ status: "all" })).toEqual(["archiviata", "attiva"]);
+    expect(await titles({ status: "abandoned" })).toEqual(["abbandonata"]);
+    expect(await titles({ status: "all" })).toEqual(["abbandonata", "attiva"]);
   });
 
   it("filters by kind, together with area and status", async () => {
@@ -310,7 +384,7 @@ describe("list", () => {
     await make("risorsa", "resource");
     await make("risorsa di studio", "resource", studio);
     const old = await make("risorsa vecchia", "resource");
-    await setNoteStatus(old.id, "archived");
+    await abandon(old.id);
     await make("appunto", "note");
 
     expect(await titles({ kind: "idea" })).toEqual(["idea"]);
@@ -321,7 +395,7 @@ describe("list", () => {
     expect(await titles({ kind: "resource", area: studio })).toEqual([
       "risorsa di studio",
     ]);
-    expect(await titles({ kind: "resource", status: "archived" })).toEqual([
+    expect(await titles({ kind: "resource", status: "abandoned" })).toEqual([
       "risorsa vecchia",
     ]);
     expect(await titles({ kind: "note" })).toEqual(["appunto"]);
@@ -330,17 +404,17 @@ describe("list", () => {
   it("filters by area, also by its absence, together with the status", async () => {
     await create({ title: "studio", area_id: studio });
     const old = await create({ title: "studio, vecchia", area_id: studio });
-    await setNoteStatus(old.id, "archived");
+    await abandon(old.id);
     await create({ title: "lavoro", area_id: lavoro });
     await create({ title: "senza area" });
 
     expect(await titles({ area: studio })).toEqual(["studio"]);
     expect(await titles({ area: "none" })).toEqual(["senza area"]);
     expect(await titles({ area: NO_ONE })).toEqual([]);
-    expect(await titles({ area: studio, status: "archived" })).toEqual([
+    expect(await titles({ area: studio, status: "abandoned" })).toEqual([
       "studio, vecchia",
     ]);
-    expect(await titles({ area: lavoro, status: "archived" })).toEqual([]);
+    expect(await titles({ area: lavoro, status: "abandoned" })).toEqual([]);
   });
 });
 
@@ -380,9 +454,9 @@ describe("an archived area", () => {
       ok: true,
       note: changes(archivedArea),
     });
-    await setNoteStatus(id, "archived");
+    await abandon(id);
     expect(await getNote(id)).toMatchObject({
-      status: "archived",
+      status: "abandoned",
       area_id: archivedArea,
     });
     expect(await updateNote(id, changes(lavoro))).toMatchObject({ ok: true });
@@ -408,10 +482,13 @@ describe("other sessions", () => {
       await updateNote(note.id, {
         ...newNote(),
         kind: "note",
-        status: "archived",
+        status: "active",
       }),
     ).toMatchObject({ reason: "not_found" });
-    await setNoteStatus(note.id, "archived");
+    expect(await abandon(note.id, "x")).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
     expect(await deleteNote(note.id)).toBe(false);
     session = owner;
     expect(await getNote(note.id)).toEqual(note);
@@ -427,10 +504,13 @@ describe("other sessions", () => {
       await updateNote(note.id, {
         ...newNote(),
         kind: "note",
-        status: "archived",
+        status: "active",
       }),
     ).toMatchObject({ reason: "not_found" });
-    await setNoteStatus(note.id, "archived");
+    expect(await abandon(note.id, "x")).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
     expect(await deleteNote(note.id)).toBe(false);
     session = owner;
     expect(await getNote(note.id)).toEqual(note);

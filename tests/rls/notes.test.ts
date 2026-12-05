@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Constants, type TablesInsert } from "@/lib/db/database.types";
 import { localSql } from "@/tests/helpers/local-sql";
 import {
+  adminClient,
   createTestUser,
   deleteUsersByEmail,
   enrollTotp,
@@ -215,7 +216,7 @@ describe("status and kind", () => {
     const { data: created, error } = await ownerAal2
       .from("notes")
       .insert([
-        { title: "a", status: "archived" },
+        { title: "a", status: "abandoned" },
         { title: "b", status: "active" },
       ])
       .select("id");
@@ -231,6 +232,20 @@ describe("status and kind", () => {
     expect(byStatus.data?.map(({ status }) => status)).toEqual(
       Constants.public.Enums.note_status,
     );
+  });
+
+  // Task 1.13 (ADR-0016): active or abandoned, no archive.
+  it("has only active and abandoned, active by default", async () => {
+    expect(
+      localSql(`select unnest(enum_range(null::public.note_status));`),
+    ).toEqual(["active", "abandoned"]);
+    expect((await ownerNote()).status).toBe("active");
+
+    const refused = await ownerAal2
+      .from("notes")
+      // @ts-expect-error: not a status of the notes any more.
+      .insert({ title: "d", status: "archived" });
+    expect(refused.error?.code).toBe("22P02");
   });
 
   it("sorts the kind in the declared order, and refuses one that is not", async () => {
@@ -260,6 +275,111 @@ describe("status and kind", () => {
       // @ts-expect-error: not a kind.
       .insert({ title: "d", kind: "in_progress" });
     expect(refused.error?.code).toBe("22P02");
+  });
+});
+
+// Task 1.13 (ADR-0015, ADR-0016): the reason of an abandoned note. Only on an abandoned note,
+// never blank, and cleared by the database when the note becomes active again, whoever writes the
+// row. The same for every kind of note.
+describe("abandon_reason", () => {
+  it("is kept on an abandoned note, created or updated as such", async () => {
+    const abandoned = await updateNote(noteId, {
+      status: "abandoned",
+      abandon_reason: "Non serve più",
+    });
+    expect(abandoned).toMatchObject({
+      status: "abandoned",
+      abandon_reason: "Non serve più",
+    });
+
+    // An import may carry its own abandoned notes.
+    const created = await createNote({
+      title: "Imported",
+      kind: "resource",
+      status: "abandoned",
+      abandon_reason: "Da Notion",
+    });
+    expect(created.abandon_reason).toBe("Da Notion");
+  });
+
+  it("may be missing", async () => {
+    const abandoned = await updateNote(noteId, { status: "abandoned" });
+    expect(abandoned.abandon_reason).toBeNull();
+  });
+
+  it.each(["", "   ", "\n\t "])("cannot be blank (%j)", async (reason) => {
+    const { error } = await ownerAal2
+      .from("notes")
+      .update({ status: "abandoned", abandon_reason: reason })
+      .eq("id", noteId);
+    expect(error?.code).toBe("23514");
+    expect(await ownerNote()).toMatchObject({
+      status: "active",
+      abandon_reason: null,
+    });
+  });
+
+  it("is cleared, not refused, when it comes with the active status", async () => {
+    const updated = await updateNote(noteId, {
+      status: "active",
+      abandon_reason: "Ignored",
+    });
+    expect(updated.abandon_reason).toBeNull();
+
+    const created = await createNote({
+      title: "Not abandoned",
+      abandon_reason: "Ignored",
+    });
+    expect(created).toMatchObject({ status: "active", abandon_reason: null });
+  });
+
+  it.each(Constants.public.Enums.note_kind)(
+    "is cleared when an abandoned note of kind %s becomes active",
+    async (kind) => {
+      await updateNote(noteId, {
+        kind,
+        status: "abandoned",
+        abandon_reason: "Reason",
+      });
+      const note = await updateNote(noteId, { status: "active" });
+      expect(note).toMatchObject({ kind, abandon_reason: null });
+    },
+  );
+
+  it("stays while the note stays abandoned", async () => {
+    await updateNote(noteId, { status: "abandoned", abandon_reason: "Reason" });
+    const note = await updateNote(noteId, { title: "Renamed" });
+    expect(note).toMatchObject({
+      status: "abandoned",
+      abandon_reason: "Reason",
+    });
+  });
+
+  it("is cleared for service_role too, which skips RLS but not triggers", async () => {
+    await updateNote(noteId, { status: "abandoned", abandon_reason: "Reason" });
+    const { data, error } = await adminClient()
+      .from("notes")
+      .update({ status: "active" })
+      .eq("id", noteId)
+      .select("status, abandon_reason")
+      .single();
+    expect(error).toBeNull();
+    expect(data).toEqual({ status: "active", abandon_reason: null });
+  });
+
+  // The check is the guarantee behind the trigger: with triggers off (replica mode, owner only)
+  // a reason on a note that is not abandoned is still refused.
+  it("is refused by the check on an active note, without the trigger", () => {
+    expect(() =>
+      localSql(`
+        set session_replication_role = replica;
+        insert into public.notes (user_id, title, status, abandon_reason)
+        values ('${owner.id}', 'No trigger', 'active', 'Reason');
+      `),
+    ).toThrow(/notes_abandon_reason_only_when_abandoned/);
+    expect(
+      localSql(`select count(*) from public.notes where title = 'No trigger';`),
+    ).toEqual(["0"]);
   });
 });
 

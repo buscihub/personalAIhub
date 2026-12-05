@@ -875,7 +875,7 @@ describe.each([
         .from("notes")
         .update({
           status: (
-            { end: "archived", open: "active", progress: "active" } as const
+            { end: "abandoned", open: "active", progress: "active" } as const
           )[status],
         })
         .eq("id", id)
@@ -1236,6 +1236,44 @@ describe("return_task_to_inbox and a skipped task", () => {
     });
     expect(back).toBeNull();
     expect(task()).toEqual([]);
+    expect(await ownerItem()).toMatchObject(PENDING);
+  });
+});
+
+// Task 1.13 (ADR-0016): an abandoned note is closed. Only active notes go back. The function is the
+// one redefined by note_kind: the old one compared with 'archived', which no longer exists.
+describe("return_note_to_inbox and an abandoned note", () => {
+  it("refuses it, changing nothing, until it is active again", async () => {
+    const { data: noteId, error } = await sortings[1].sort(ownerAal2, itemId);
+    if (error) throw error;
+    await ownerAal2
+      .from("notes")
+      .update({ status: "abandoned", abandon_reason: "Not now" })
+      .eq("id", noteId)
+      .throwOnError();
+    const note = () =>
+      localSql(
+        `select status, abandon_reason from public.notes where id = '${noteId}';`,
+      );
+    const item = await ownerItem();
+
+    const { error: refused } = await ownerAal2.rpc("return_note_to_inbox", {
+      p_note_id: noteId,
+    });
+    expect(refused?.code).toBe(NOT_RETURNABLE);
+    expect(note()).toEqual(["abandoned|Not now"]);
+    expect(await ownerItem()).toEqual(item);
+
+    await ownerAal2
+      .from("notes")
+      .update({ status: "active" })
+      .eq("id", noteId)
+      .throwOnError();
+    const { error: back } = await ownerAal2.rpc("return_note_to_inbox", {
+      p_note_id: noteId,
+    });
+    expect(back).toBeNull();
+    expect(note()).toEqual([]);
     expect(await ownerItem()).toMatchObject(PENDING);
   });
 });

@@ -9,7 +9,8 @@ import {
 } from "./helpers/supabase";
 
 // Task 1.3: a note from birth to deletion in a real browser, its text formatted and harmless. The
-// confirmation dialog itself is tested with the tasks.
+// confirmation dialog itself is tested with the tasks. Task 1.13: abandoned with a reason, and
+// active again (ADR-0016: no archive).
 
 const emails: string[] = [];
 
@@ -31,7 +32,8 @@ async function seedNote(
     url?: string;
     area_id?: string;
     kind?: "idea" | "resource" | "note";
-    status?: "archived";
+    status?: "abandoned";
+    abandon_reason?: string;
   },
 ) {
   const { data, error } = await adminClient()
@@ -83,7 +85,9 @@ for (const { name, use } of [
   test.describe(name, () => {
     test.use(use);
 
-    test("create, read, edit, archive, restore, delete", async ({ page }) => {
+    test("create, read, edit, abandon, make active, delete", async ({
+      page,
+    }) => {
       const user = await signIn(page, `life-${name}`);
       await seedArea(user, "Studio", "blue");
       await page.goto("/note");
@@ -153,6 +157,10 @@ for (const { name, use } of [
       await edit.getByLabel("Titolo").fill("Appunti di Roma");
       await expect(edit.getByLabel("Tipo")).toHaveValue("resource");
       await expect(edit.getByLabel("Stato")).toHaveValue("active");
+      // Abbandonata is chosen from the page, which asks the reason.
+      await expect(edit.getByLabel("Stato").locator("option")).toHaveText([
+        "Attiva",
+      ]);
       await edit.getByLabel("Tipo").selectOption({ label: "Idea" });
       await edit.getByLabel("Area").selectOption({ label: "Senza area" });
       await edit.getByLabel("Link").fill("");
@@ -168,31 +176,52 @@ for (const { name, use } of [
         main.getByText("Idea", { exact: true }).filter({ visible: true }),
       ).toHaveCount(1);
 
-      // Archived from the page: out of the list, unless asked for.
-      await status.getByRole("button", { name: "Archiviata" }).click();
+      // Abandoned from the page, with a reason: out of the list, unless asked for.
+      await status.getByRole("button", { name: "Abbandonata" }).click();
+      const dialog = page.getByRole("dialog", { name: "Abbandonare la nota?" });
+      await dialog
+        .getByLabel("Motivo (facoltativo)")
+        .fill("  Non mi serve più  ");
+      await dialog.getByRole("button", { name: "Abbandona la nota" }).click();
+      await expect(dialog).toBeHidden();
       await expect(status.getByRole("button", { pressed: true })).toHaveText(
-        "Archiviata",
+        "Abbandonata",
       );
       await expect(status.getByRole("button", { pressed: false })).toHaveText([
         "Attiva",
       ]);
+      await expect(
+        main.getByText("Abbandonata: Non mi serve più"),
+      ).toBeVisible();
       await page.getByRole("link", { name: "Tutte le note" }).click();
       await expect(page.getByText("Nessuna nota da mostrare.")).toBeVisible();
-      await page.goto("/note?stato=archived");
-      await expect(row(page, "Appunti di Roma")).toContainText("archiviata");
+      await page.goto("/note?stato=abandoned");
+      await expect(row(page, "Appunti di Roma")).toContainText("abbandonata");
 
-      // The status brings it back, from the form as from the page.
+      // The form keeps it abandoned, reason included, and can make it active again.
+      await page.goto(`${noteUrl}/modifica`);
+      await expect(edit.getByLabel("Stato")).toHaveValue("abandoned");
+      await save(page);
+      await page.goto(noteUrl);
+      await expect(
+        main.getByText("Abbandonata: Non mi serve più"),
+      ).toBeVisible();
       await page.goto(`${noteUrl}/modifica`);
       await edit.getByLabel("Stato").selectOption({ label: "Attiva" });
       await save(page);
       await page.goto("/note");
       await expect(row(page, "Appunti di Roma")).toBeVisible();
+
+      // Abandoned without a reason, then "Attiva" from the page: active, no reason left.
       await page.goto(noteUrl);
-      await status.getByRole("button", { name: "Archiviata" }).click();
+      await status.getByRole("button", { name: "Abbandonata" }).click();
+      await dialog.getByRole("button", { name: "Abbandona la nota" }).click();
+      await expect(main.getByText("Abbandonata, senza motivo.")).toBeVisible();
       await status.getByRole("button", { name: "Attiva" }).click();
       await expect(status.getByRole("button", { pressed: true })).toHaveText(
         "Attiva",
       );
+      await expect(main.getByText(/^Abbandonata[:,]/)).toHaveCount(0);
       await page.goto("/note");
       await expect(row(page, "Appunti di Roma")).toBeVisible();
 
@@ -260,14 +289,15 @@ test("the text of a note runs nothing and calls no other server", async ({
   expect(elsewhere).toEqual([]);
 });
 
-test("filters: in the URL, archived hidden by default", async ({ page }) => {
+test("filters: in the URL, abandoned hidden by default", async ({ page }) => {
   const user = await signIn(page, "filters");
   const studio = await seedArea(user, "Studio", "blue");
   await seedNote(user, { title: "Storia", area_id: studio });
   await seedNote(user, {
     title: "Vecchia",
     area_id: studio,
-    status: "archived",
+    status: "abandoned",
+    abandon_reason: "Superata",
   });
   await seedNote(user, { title: "Ricetta", kind: "resource" });
 
@@ -298,19 +328,20 @@ test("filters: in the URL, archived hidden by default", async ({ page }) => {
   await filter("Filtra per tipo", "Appunto");
   await expect(row(page, "Storia")).toBeVisible();
   await filter("Filtra per tipo", "Tutti i tipi");
-  await filter("Filtra per stato", "Archiviata");
+  await filter("Filtra per stato", "Abbandonate");
   await expect(row(page, "Vecchia")).toBeVisible();
   await expect(list(page).getByRole("listitem")).toHaveCount(1);
   await page.reload();
   await expect(
-    page.getByText("Filtri: Studio, archiviata").filter({ visible: true }),
+    page.getByText("Filtri: Studio, abbandonata").filter({ visible: true }),
   ).toBeVisible();
   await expect(list(page).getByRole("listitem")).toHaveCount(1);
 
   await row(page, "Vecchia").getByRole("link").click();
   await expect(noteTitle(page, "Vecchia")).toBeVisible();
+  await expect(page.getByText("Abbandonata: Superata")).toBeVisible();
   await page.goBack();
-  expect(new URL(page.url()).searchParams.get("stato")).toBe("archived");
+  expect(new URL(page.url()).searchParams.get("stato")).toBe("abandoned");
 
   await page.goto("/note?stato=all");
   await expect(list(page).getByRole("listitem")).toHaveCount(3);

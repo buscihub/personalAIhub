@@ -13,6 +13,8 @@ const TRIGGERS = [
   "protect_sorted_inbox_item()",
   // Task 1.12.
   "clear_task_skip_reason()",
+  // Task 1.13.
+  "clear_note_abandon_reason()",
 ];
 // Tasks 1.4 and 1.9 (ADR-0011): the sorting of the Inbox and its undo, for a signed-in user only.
 const SORTING = [

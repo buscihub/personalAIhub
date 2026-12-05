@@ -3,6 +3,7 @@ import { fieldErrors } from "@/lib/core/form-schema";
 import {
   createNoteSchema,
   newNoteSchema,
+  noteAbandonSchema,
   noteChangesSchema,
   parseNoteFilters,
 } from "@/lib/modules/organizzazione/notes/schema";
@@ -95,7 +96,7 @@ describe("newNoteSchema", () => {
 
   it("drops what is not a field of the form", () => {
     expect(
-      newNoteSchema.parse(form({ user_id: AREA, status: "archived" })),
+      newNoteSchema.parse(form({ user_id: AREA, status: "abandoned" })),
     ).toEqual(newNoteSchema.parse(form()));
   });
 
@@ -110,13 +111,15 @@ describe("newNoteSchema", () => {
 describe("noteChangesSchema", () => {
   it("needs a status and a kind of the notes", () => {
     expect(
-      noteChangesSchema.parse(form({ status: "archived", kind: "resource" })),
-    ).toMatchObject({ status: "archived", kind: "resource" });
+      noteChangesSchema.parse(form({ status: "abandoned", kind: "resource" })),
+    ).toMatchObject({ status: "abandoned", kind: "resource" });
     expect(noteChangesSchema.safeParse(form()).success).toBe(false);
     for (const fields of [
       { status: "active" },
       { kind: "idea" },
       { status: "in_progress", kind: "idea" },
+      // Task 1.13: notes have no archive (ADR-0016).
+      { status: "archived", kind: "idea" },
       { status: "active", kind: "in_progress" },
     ])
       expect(noteChangesSchema.safeParse(form(fields)).success).toBe(false);
@@ -125,9 +128,9 @@ describe("noteChangesSchema", () => {
 
 describe("parseNoteFilters", () => {
   it("reads the filters of the URL", () => {
-    expect(parseNoteFilters({ area: AREA, stato: "archived" })).toEqual({
+    expect(parseNoteFilters({ area: AREA, stato: "abandoned" })).toEqual({
       area: AREA,
-      status: "archived",
+      status: "abandoned",
     });
     expect(parseNoteFilters({ area: "none", stato: "all" })).toEqual({
       area: "none",
@@ -144,7 +147,8 @@ describe("parseNoteFilters", () => {
     { area: "", stato: "" },
     { area: "Studio", stato: "done" },
     { area: [AREA, AREA], stato: ["active"] },
-    { stato: "idea", tipo: "archived" },
+    { stato: "idea", tipo: "abandoned" },
+    { stato: "archived" },
     { tipo: ["idea", "note"] },
     { priorita: "high" },
   ])("ignores %j", (searchParams) => {
@@ -159,14 +163,38 @@ describe("createNoteSchema", () => {
     expect(createNoteSchema.parse(form({ kind })).kind).toBe(kind);
   });
 
-  it.each(["archived", "active", "", "x"])("refuses the kind %j", (kind) => {
+  it.each(["abandoned", "active", "", "x"])("refuses the kind %j", (kind) => {
     expect(createNoteSchema.safeParse(form({ kind })).success).toBe(false);
   });
 
   it("needs the kind, and drops a status: a new note is always active", () => {
     expect(createNoteSchema.safeParse(form()).success).toBe(false);
     expect(
-      createNoteSchema.parse(form({ kind: "idea", status: "archived" })),
+      createNoteSchema.parse(form({ kind: "idea", status: "abandoned" })),
     ).not.toHaveProperty("status");
+  });
+});
+
+// Task 1.13 (ADR-0015, ADR-0016).
+describe("noteAbandonSchema", () => {
+  it("keeps the reason, trimmed, with plain line breaks", () => {
+    expect(
+      noteAbandonSchema.parse({ id: AREA, reason: "  Non serve\r\npiù  " }),
+    ).toEqual({ id: AREA, reason: "Non serve\npiù" });
+  });
+
+  it.each([{ reason: "" }, { reason: " \r\n\t " }, {}])(
+    "gives no reason for %j",
+    (fields) => {
+      expect(
+        noteAbandonSchema.parse({ id: AREA, ...fields }).reason,
+      ).toBeNull();
+    },
+  );
+
+  it("refuses an id that is not one", () => {
+    expect(noteAbandonSchema.safeParse({ id: "x", reason: "" }).success).toBe(
+      false,
+    );
   });
 });

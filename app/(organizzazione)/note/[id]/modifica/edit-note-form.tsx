@@ -24,7 +24,11 @@ export function EditNoteForm({ note, areas }: { note: Note; areas: Area[] }) {
             defaultValue={note.status}
             error={errors?.status}
           >
-            {NOTE_STATUSES.map((status) => (
+            {/* Abbandonata only for a note that already is: it is saved as it is, reason
+                included. A note is abandoned from its page, which asks the reason. */}
+            {NOTE_STATUSES.filter(
+              (status) => status !== "abandoned" || note.status === "abandoned",
+            ).map((status) => (
               <option key={status} value={status}>
                 {STATUS_LABELS[status]}
               </option>

@@ -8,6 +8,7 @@ import { AreaBadge } from "@/components/ui/area-badge";
 import { ButtonLink } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ExternalLink } from "@/components/ui/external-link";
+import { Field } from "@/components/ui/field";
 import { listAreas } from "@/lib/core/areas";
 import { idSchema } from "@/lib/core/form-schema";
 import { NOTES_PATH } from "@/lib/core/routes";
@@ -16,11 +17,14 @@ import { isFromInbox } from "@/lib/modules/organizzazione/inbox/repository";
 import { getNote } from "@/lib/modules/organizzazione/notes/repository";
 import {
   KIND_LABELS,
-  NOTE_STATUSES,
   STATUS_LABELS,
 } from "@/lib/modules/organizzazione/notes/values";
 import { returnNoteToInboxAction } from "../../inbox/actions";
-import { deleteNoteAction, setNoteStatusAction } from "../actions";
+import {
+  abandonNoteAction,
+  activateNoteAction,
+  deleteNoteAction,
+} from "../actions";
 
 // Fixed title: the one of the note is personal, and the metadata would need its own session check.
 export const metadata: Metadata = { title: "Nota · Hub personale" };
@@ -56,6 +60,7 @@ async function NoteDetail({ params }: Pick<PageProps<"/note/[id]">, "params">) {
   ]);
   if (!note) notFound();
   const area = areas.find(({ id }) => id === note.area_id);
+  const abandoned = note.status === "abandoned";
 
   return (
     <>
@@ -63,36 +68,54 @@ async function NoteDetail({ params }: Pick<PageProps<"/note/[id]">, "params">) {
         {note.title}
       </h1>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        {/* One form, one button per status: the button used says which (its name and value). */}
-        <form action={setNoteStatusAction}>
-          <input type="hidden" name="id" value={note.id} />
-          <div
-            role="group"
-            aria-label="Stato"
-            className="inline-flex rounded-full border border-border p-0.5"
-          >
-            {NOTE_STATUSES.map((status) => {
-              const current = status === note.status;
-              return (
-                // The current one is pressed and does nothing: a screen reader says which it is.
-                <button
-                  key={status}
-                  type="submit"
-                  name="status"
-                  value={status}
-                  aria-pressed={current}
-                  disabled={current}
-                  className="min-h-10 rounded-full px-4 text-sm text-muted not-disabled:hover:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-on-accent"
-                >
-                  {STATUS_LABELS[status]}
-                </button>
-              );
-            })}
-          </div>
-        </form>
+        {/* One button per status; the current one is pressed and does nothing, so a screen
+            reader says which it is. "Attiva" is a form of its own (it works without JavaScript);
+            "Abbandonata" asks first, with an optional reason (ADR-0015, ADR-0016). */}
+        <div
+          role="group"
+          aria-label="Stato"
+          className="inline-flex items-center gap-1 rounded-full border border-border p-0.5"
+        >
+          {abandoned ? (
+            <form action={activateNoteAction}>
+              <input type="hidden" name="id" value={note.id} />
+              <button
+                type="submit"
+                aria-pressed={false}
+                className={STATUS_BUTTON_CLASS}
+              >
+                {STATUS_LABELS.active}
+              </button>
+            </form>
+          ) : (
+            <CurrentStatus label={STATUS_LABELS.active} />
+          )}
+          {abandoned ? (
+            <CurrentStatus label={STATUS_LABELS.abandoned} />
+          ) : (
+            <ConfirmDialog
+              variant="default"
+              triggerLabel={STATUS_LABELS.abandoned}
+              title="Abbandonare la nota?"
+              description={`«${note.title}» esce dalla lista e la ritrovi col filtro Abbandonate. Puoi renderla di nuovo attiva quando vuoi.`}
+              confirmLabel="Abbandona la nota"
+              fields={{ id: note.id }}
+              action={abandonNoteAction}
+            >
+              <Field as="textarea" label="Motivo (facoltativo)" name="reason" />
+            </ConfirmDialog>
+          )}
+        </div>
         <span className="text-sm text-muted">{KIND_LABELS[note.kind]}</span>
         {area && <AreaBadge {...area} />}
       </div>
+      {abandoned && (
+        <p className="wrap-break-word whitespace-pre-line text-muted">
+          {note.abandon_reason
+            ? `Abbandonata: ${note.abandon_reason}`
+            : "Abbandonata, senza motivo."}
+        </p>
+      )}
       {note.url && (
         <ExternalLink
           href={note.url}
@@ -115,7 +138,7 @@ async function NoteDetail({ params }: Pick<PageProps<"/note/[id]">, "params">) {
         >
           Modifica
         </ButtonLink>
-        {fromInbox && note.status !== "archived" && (
+        {fromInbox && !abandoned && (
           <ConfirmDialog
             triggerLabel="Riporta in Inbox"
             title="Riportare in Inbox?"
@@ -135,5 +158,16 @@ async function NoteDetail({ params }: Pick<PageProps<"/note/[id]">, "params">) {
         />
       </div>
     </>
+  );
+}
+
+const STATUS_BUTTON_CLASS =
+  "min-h-10 rounded-full px-4 text-sm text-muted not-disabled:hover:text-accent focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus aria-pressed:bg-accent aria-pressed:font-semibold aria-pressed:text-on-accent";
+
+function CurrentStatus({ label }: { label: string }) {
+  return (
+    <button type="button" aria-pressed disabled className={STATUS_BUTTON_CLASS}>
+      {label}
+    </button>
   );
 }

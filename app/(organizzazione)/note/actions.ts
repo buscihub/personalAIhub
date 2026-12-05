@@ -16,11 +16,15 @@ import {
 } from "@/lib/modules/organizzazione/notes/repository";
 import {
   createNoteSchema,
+  noteAbandonSchema,
   noteChangesSchema,
-  noteStatusSchema,
   type NoteChanges,
 } from "@/lib/modules/organizzazione/notes/schema";
-import { GONE_MESSAGE } from "./messages";
+import {
+  GONE_MESSAGE,
+  NOT_ACTIVE_MESSAGE,
+  STATUS_CHANGED_MESSAGE,
+} from "./messages";
 
 // Each action is a public endpoint: session, then validation, then repository, then refresh()
 // (see the actions of the tasks).
@@ -54,20 +58,43 @@ export async function updateNoteAction(
 
   const result = await updateNote(id.data, input.data);
   if (!result.ok) {
-    return result.reason === "not_found"
-      ? { error: GONE_MESSAGE }
-      : { fieldErrors: { area_id: AREA_REFUSAL_MESSAGES[result.reason] } };
+    if (result.reason === "not_found") return { error: GONE_MESSAGE };
+    if (result.reason === "not_allowed")
+      return { error: STATUS_CHANGED_MESSAGE };
+    return { fieldErrors: { area_id: AREA_REFUSAL_MESSAGES[result.reason] } };
   }
   refresh();
   return { saved: { id: result.note.id, title: result.note.title } };
 }
 
-// Behind the status buttons of a note's page. Nothing to say back: the page shows the result.
-export async function setNoteStatusAction(formData: FormData): Promise<void> {
+// Behind the dialog of "Abbandonata", which asks the reason: an error is shown there.
+export async function abandonNoteAction(
+  formData: FormData,
+): Promise<ConfirmResult> {
   await requireAal2(NOTES_PATH);
 
-  const input = noteStatusSchema.safeParse(Object.fromEntries(formData));
-  if (input.success) await setNoteStatus(input.data.id, input.data.status);
+  const input = noteAbandonSchema.safeParse(Object.fromEntries(formData));
+  if (!input.success) return { error: GONE_MESSAGE };
+  const result = await setNoteStatus(input.data.id, {
+    status: "abandoned",
+    reason: input.data.reason,
+  });
+  if (!result.ok) {
+    return {
+      error: result.reason === "not_found" ? GONE_MESSAGE : NOT_ACTIVE_MESSAGE,
+    };
+  }
+  refresh();
+  return { error: null };
+}
+
+// Behind "Attiva" on the page of an abandoned note: nothing to say back, the page shows the note
+// as it is now (active again, or changed meanwhile from another page).
+export async function activateNoteAction(formData: FormData): Promise<void> {
+  await requireAal2(NOTES_PATH);
+
+  const id = idSchema.safeParse(formData.get("id"));
+  if (id.success) await setNoteStatus(id.data, { status: "active" });
   refresh();
 }
 

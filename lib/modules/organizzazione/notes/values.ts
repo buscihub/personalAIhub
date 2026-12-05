@@ -5,7 +5,15 @@ import { Constants, type Tables } from "@/lib/db/database.types";
 
 export type Note = Pick<
   Tables<"notes">,
-  "id" | "title" | "body" | "url" | "kind" | "status" | "area_id" | "updated_at"
+  | "id"
+  | "title"
+  | "body"
+  | "url"
+  | "kind"
+  | "status"
+  | "area_id"
+  | "abandon_reason"
+  | "updated_at"
 >;
 // A row of the list: the text of the notes stays in the database.
 export type NoteSummary = Pick<
@@ -26,13 +34,14 @@ export const KIND_LABELS: Record<NoteKind, string> = {
   note: "Appunto",
 };
 
-// Record: a value added to the enum without its label does not typecheck.
+// Record: a value added to the enum without its label does not typecheck. A note is active or
+// abandoned (ADR-0016): there is no archive, a note that is no longer needed is deleted.
 export const STATUS_LABELS: Record<NoteStatus, string> = {
   active: "Attiva",
-  archived: "Archiviata",
+  abandoned: "Abbandonata",
 };
 
-// Archived notes are hidden by default.
+// Without a status, only the active notes.
 export type NoteFilters = {
   area?: string;
   kind?: NoteKind;
