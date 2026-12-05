@@ -1,5 +1,5 @@
 import { APP_TIME_ZONE, startOfRomeDay, type RomeDate } from "@/lib/core/time";
-import { PRIORITY_LABELS, type Task } from "./values";
+import { PRIORITY_LABELS, isOpenTask, type Task } from "./values";
 
 const dayFormat = (year: boolean) =>
   new Intl.DateTimeFormat("it-IT", {
@@ -19,14 +19,14 @@ export function formatDueDate(day: RomeDate, today: RomeDate): string {
   return (sameYear ? shortDay : shortDayWithYear).format(startOfRomeDay(day));
 }
 
-// Late from the day after the due date, until it is done. `today` comes from the caller (rule 6:
+// Late from the day after the due date, while it is open: a done or skipped task is never late. `today` comes from the caller (rule 6:
 // today() of lib/core/time.ts). ISO days compare correctly as text.
 export function isLate(
   task: Pick<Task, "status" | "due_date">,
   today: RomeDate,
 ): boolean {
   return (
-    task.status !== "done" && task.due_date !== null && task.due_date < today
+    isOpenTask(task.status) && task.due_date !== null && task.due_date < today
   );
 }
 
@@ -42,6 +42,8 @@ export function taskDetails(
   if (task.priority)
     parts.push(`priorità ${PRIORITY_LABELS[task.priority].toLowerCase()}`);
   if (task.status === "in_progress") parts.push("in corso");
+  // Seen only with the status filter: a skipped task is not in the default list.
+  if (task.status === "skipped") parts.push("saltato");
   return {
     details: parts.length > 0 ? parts.join(", ") : null,
     late: isLate(task, today),

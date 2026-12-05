@@ -165,6 +165,7 @@ export type Database = {
           id: string;
           notes: string | null;
           priority: Database["public"]["Enums"]["task_priority"] | null;
+          skip_reason: string | null;
           status: Database["public"]["Enums"]["task_status"];
           title: string;
           updated_at: string;
@@ -179,6 +180,7 @@ export type Database = {
           id?: string;
           notes?: string | null;
           priority?: Database["public"]["Enums"]["task_priority"] | null;
+          skip_reason?: string | null;
           status?: Database["public"]["Enums"]["task_status"];
           title: string;
           updated_at?: string;
@@ -192,6 +194,7 @@ export type Database = {
           id?: string;
           notes?: string | null;
           priority?: Database["public"]["Enums"]["task_priority"] | null;
+          skip_reason?: string | null;
           status?: Database["public"]["Enums"]["task_status"];
           title?: string;
           updated_at?: string;
@@ -240,7 +243,7 @@ export type Database = {
       note_kind: "idea" | "resource" | "note";
       note_status: "active" | "archived";
       task_priority: "high" | "medium" | "low";
-      task_status: "todo" | "in_progress" | "done";
+      task_status: "todo" | "in_progress" | "done" | "skipped";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -374,7 +377,7 @@ export const Constants = {
       note_kind: ["idea", "resource", "note"],
       note_status: ["active", "archived"],
       task_priority: ["high", "medium", "low"],
-      task_status: ["todo", "in_progress", "done"],
+      task_status: ["todo", "in_progress", "done", "skipped"],
     },
   },
 } as const;

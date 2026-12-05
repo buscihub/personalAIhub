@@ -30,6 +30,8 @@ const repository = {
   updateTask: vi.fn(),
   setTaskDone: vi.fn(),
   deleteTask: vi.fn(),
+  skipTask: vi.fn(),
+  resumeTask: vi.fn(),
 };
 vi.mock("@/lib/modules/organizzazione/tasks/repository", () => repository);
 
@@ -62,6 +64,8 @@ const requests = {
   updateTaskAction: formData({ ...fields, id: ID, status: "done" }),
   setTaskDoneAction: formData({ id: ID, done: "true" }),
   deleteTaskAction: formData({ id: ID }),
+  skipTaskAction: formData({ id: ID, reason: "Non serve" }),
+  resumeTaskAction: formData({ id: ID }),
 };
 const names = Object.keys(requests) as (keyof typeof requests)[];
 
@@ -78,6 +82,8 @@ beforeEach(() => {
   repository.createTask.mockResolvedValue({ ok: true, task });
   repository.updateTask.mockResolvedValue({ ok: true, task });
   repository.deleteTask.mockResolvedValue(true);
+  repository.skipTask.mockResolvedValue({ ok: true });
+  repository.resumeTask.mockResolvedValue({ ok: true });
 });
 
 describe.each(names)("%s", (name) => {
@@ -194,6 +200,16 @@ describe("updateTaskAction", () => {
     expect(state.error).toMatch(/non esiste più/);
   });
 
+  it("says that the status changed meanwhile, and refreshes nothing", async () => {
+    repository.updateTask.mockResolvedValue({
+      ok: false,
+      reason: "not_allowed",
+    });
+    const state = await actions.updateTaskAction(requests.updateTaskAction);
+    expect(state.error).toMatch(/è cambiato nel frattempo/);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("refuses an id that is not one", async () => {
     const state = await actions.updateTaskAction(
       formData({ ...fields, id: "1", status: "done" }),
@@ -207,6 +223,17 @@ describe("setTaskDoneAction", () => {
   it("sets the state it was given", async () => {
     await actions.setTaskDoneAction(formData({ id: ID, done: "false" }));
     expect(repository.setTaskDone).toHaveBeenCalledWith(ID, false);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("refreshes the list when the task cannot be completed (skipped meanwhile)", async () => {
+    repository.setTaskDone.mockResolvedValue({
+      ok: false,
+      reason: "not_allowed",
+    });
+    await expect(
+      actions.setTaskDoneAction(formData({ id: ID, done: "true" })),
+    ).resolves.toBeUndefined();
     expect(refresh).toHaveBeenCalledOnce();
   });
 
@@ -234,5 +261,56 @@ describe("deleteTaskAction", () => {
       (await actions.deleteTaskAction(requests.deleteTaskAction)).error,
     ).toMatch(/non esiste più/);
     expect(redirect).not.toHaveBeenCalled();
+  });
+});
+
+// Task 1.12 (ADR-0015).
+describe("skipTaskAction", () => {
+  it("skips with the reason, trimmed, and refreshes the page", async () => {
+    expect(
+      await actions.skipTaskAction(formData({ id: ID, reason: " Non serve " })),
+    ).toEqual({ error: null });
+    expect(repository.skipTask).toHaveBeenCalledWith(ID, "Non serve");
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("skips without a reason", async () => {
+    await actions.skipTaskAction(formData({ id: ID, reason: "  " }));
+    expect(repository.skipTask).toHaveBeenCalledWith(ID, null);
+  });
+
+  it("says that the task is no longer open, and refreshes nothing", async () => {
+    repository.skipTask.mockResolvedValue({ ok: false, reason: "not_allowed" });
+    expect(
+      (await actions.skipTaskAction(requests.skipTaskAction)).error,
+    ).toMatch(/non è più aperto/);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("says that the task is gone", async () => {
+    repository.skipTask.mockResolvedValue({ ok: false, reason: "not_found" });
+    expect(
+      (await actions.skipTaskAction(requests.skipTaskAction)).error,
+    ).toMatch(/non esiste più/);
+  });
+
+  it("refuses an id that is not one", async () => {
+    expect(
+      (await actions.skipTaskAction(formData({ id: "x", reason: "" }))).error,
+    ).toMatch(/non esiste più/);
+    expectNoWork();
+  });
+});
+
+describe("resumeTaskAction", () => {
+  it("resumes and refreshes the page", async () => {
+    await actions.resumeTaskAction(requests.resumeTaskAction);
+    expect(repository.resumeTask).toHaveBeenCalledWith(ID);
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
+  it("writes nothing for an id that is not one", async () => {
+    await actions.resumeTaskAction(formData({ id: "x" }));
+    expect(repository.resumeTask).not.toHaveBeenCalled();
   });
 });

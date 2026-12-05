@@ -477,3 +477,63 @@ test("a new task can start in progress, not completed", async ({ page }) => {
   // The form starts over from the default.
   await expect(status).toHaveValue("todo");
 });
+
+// Task 1.12 (ADR-0015): skipped with a reason, out of the list, found with the filter, resumed.
+test("skip with a reason, find it with the filter, resume it", async ({
+  page,
+}) => {
+  const user = await signIn(page, "skip");
+  await seedTask(user, { title: "Corso di francese" });
+  await page.goto("/task");
+  await row(page, "Corso di francese").getByRole("link").click();
+  await expect(page).toHaveURL(/\/task\/[0-9a-f-]{36}$/);
+  const taskUrl = page.url();
+  // Only a skipped task offers Saltato in the form: one skips with the button.
+  await expect(editForm(page).getByLabel("Stato").locator("option")).toHaveText(
+    ["Da fare", "In corso", "Completato"],
+  );
+
+  await page.getByRole("button", { name: "Salta", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Saltare il task?" });
+  // The reason has the focus: it can be typed at once.
+  await expect(dialog.getByLabel("Motivo (facoltativo)")).toBeFocused();
+  await dialog.getByLabel("Motivo (facoltativo)").fill("  Non ho più tempo  ");
+  await dialog.getByRole("button", { name: "Salta il task" }).click();
+  await expect(dialog).toBeHidden();
+  const skipped = page.getByRole("region", { name: "Task saltato" });
+  await expect(skipped).toContainText("Saltato: Non ho più tempo");
+  await expect(
+    page.getByRole("button", { name: "Salta", exact: true }),
+  ).toHaveCount(0);
+  await expect(editForm(page).getByLabel("Stato")).toHaveValue("skipped");
+  // Skipped and done exclude each other: a skipped task goes back to do or in progress first.
+  await expect(editForm(page).getByLabel("Stato").locator("option")).toHaveText(
+    ["Da fare", "In corso", "Saltato"],
+  );
+
+  await page.goto("/task");
+  await expect(page.getByText("Nessun task da completare.")).toBeVisible();
+  await page.goto("/task?stato=skipped");
+  await expect(row(page, "Corso di francese")).toContainText("saltato");
+  // No check on a skipped task: it is not completed, nor reopened, from the list.
+  await expect(row(page, "Corso di francese").getByRole("button")).toHaveCount(
+    0,
+  );
+  await row(page, "Corso di francese").getByRole("link").click();
+  await expect(skipped).toContainText("Saltato: Non ho più tempo");
+
+  await skipped.getByRole("button", { name: "Riprendi" }).click();
+  await expect(skipped).toHaveCount(0);
+  await expect(editForm(page).getByLabel("Stato")).toHaveValue("todo");
+  await page.reload();
+  await expect(skipped).toHaveCount(0);
+  await expect(page.getByText("Non ho più tempo")).toHaveCount(0);
+  await page.getByRole("button", { name: "Salta", exact: true }).click();
+  // The old reason is gone: the dialog starts empty.
+  await expect(
+    page
+      .getByRole("dialog", { name: "Saltare il task?" })
+      .getByLabel("Motivo (facoltativo)"),
+  ).toHaveValue("");
+  expect(page.url()).toBe(taskUrl);
+});

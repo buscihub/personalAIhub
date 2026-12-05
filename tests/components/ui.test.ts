@@ -116,6 +116,16 @@ describe("TaskRow", () => {
     expect(markup).toContain("line-through");
   });
 
+  it("has no check without an action, and keeps the room of it", () => {
+    const markup = row({ onCheck: undefined });
+    expect(markup).not.toContain("<form");
+    expect(markup).not.toContain("<button");
+    expect(markup).toContain(
+      '<span aria-hidden="true" class="size-11 shrink-0">',
+    );
+    expect(markup).toContain('href="/task/task-1"');
+  });
+
   it("says that a task is late, not only with the color", () => {
     expect(row({ details: "ieri", late: true })).toMatch(
       /text-danger.*In ritardo: <\/span>ieri/,
@@ -159,5 +169,44 @@ describe("ConfirmDialog", () => {
       markup.indexOf("Elimina il task"),
     );
     expect(markup).toContain('name="id" value="task-1"');
+  });
+
+  // Task 1.12: children and variant are new; the uses without them stay as they were.
+  it("is danger by default: both buttons in red, nothing between text and buttons", () => {
+    const buttons = markup.match(/<button[^>]*>/g) ?? [];
+    expect(buttons).toHaveLength(3);
+    for (const label of ["Elimina", "Elimina il task"]) {
+      const button = new RegExp(`<button[^>]*>${label}</button>`).exec(
+        markup,
+      )?.[0];
+      expect(button).toContain("text-danger");
+    }
+    expect(markup).not.toContain("<textarea");
+  });
+
+  it("takes more fields of the form, and a variant that is not danger", () => {
+    const skip = html(
+      h(
+        ConfirmDialog,
+        {
+          triggerLabel: "Salta",
+          title: "Saltare il task?",
+          description: "Puoi riprenderlo.",
+          confirmLabel: "Salta il task",
+          fields: { id: "task-1" },
+          action: async () => ({ error: null }),
+          variant: "default",
+        },
+        h("textarea", { name: "reason" }),
+      ),
+    );
+    expect(skip).not.toContain("text-danger");
+    const form = /<form[\s\S]*<\/form>/.exec(skip)?.[0] ?? "";
+    expect(form).toContain('<textarea name="reason">');
+    // Between the text and the buttons, so it gets the focus before "Annulla".
+    expect(form.indexOf("Puoi riprenderlo.")).toBeLessThan(
+      form.indexOf("<textarea"),
+    );
+    expect(form.indexOf("<textarea")).toBeLessThan(form.indexOf("Annulla"));
   });
 });

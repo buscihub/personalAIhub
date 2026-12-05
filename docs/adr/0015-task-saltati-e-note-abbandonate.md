@@ -1,7 +1,7 @@
 # ADR-0015: Task saltati e note abbandonate
 
 - **Data:** 2026-12-04
-- **Stato:** Accettata
+- **Stato:** Accettata; per le note, l'archivio è tolto da ADR-0016
 - **Task collegato:** 1.12, 1.13
 
 ## Contesto
@@ -27,6 +27,9 @@ Saltato e Abbandonata sono stati chiusi: spariscono dalle liste predefinite (che
 attive) e dalla vista Oggi, e si ritrovano col filtro per stato. Si salta e si abbandona da un pulsante nella pagina
 del task o della nota, con una conferma che chiede il motivo, facoltativo. "Riporta in Inbox" vale solo per task aperti
 e note attive.
+
+Saltare e completare si escludono a vicenda (autore, 05/12/2026): un task saltato non si completa, né dalla casella
+né dal modulo di modifica. Per completarlo va prima ripreso ("Riprendi", che lo riporta a Da fare).
 
 Una migrazione per task: `alter type … add value` aggiunge il valore senza riscrivere la tabella (togliere un valore,
 come in ADR-0014, chiederebbe un tipo nuovo, aggiungerlo no). Le funzioni `return_task_to_inbox` e

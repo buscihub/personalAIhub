@@ -1203,6 +1203,43 @@ describe.each([
   });
 });
 
+// Task 1.12 (ADR-0015): a skipped task is closed, like a done one. Only open tasks go back.
+describe("return_task_to_inbox and a skipped task", () => {
+  it("refuses it, changing nothing, until it is resumed", async () => {
+    const { data: taskId, error } = await sortings[0].sort(ownerAal2, itemId);
+    if (error) throw error;
+    await ownerAal2
+      .from("tasks")
+      .update({ status: "skipped", skip_reason: "Not now" })
+      .eq("id", taskId)
+      .throwOnError();
+    const task = () =>
+      localSql(
+        `select status, skip_reason from public.tasks where id = '${taskId}';`,
+      );
+    const item = await ownerItem();
+
+    const { error: refused } = await ownerAal2.rpc("return_task_to_inbox", {
+      p_task_id: taskId,
+    });
+    expect(refused?.code).toBe(NOT_RETURNABLE);
+    expect(task()).toEqual(["skipped|Not now"]);
+    expect(await ownerItem()).toEqual(item);
+
+    await ownerAal2
+      .from("tasks")
+      .update({ status: "todo" })
+      .eq("id", taskId)
+      .throwOnError();
+    const { error: back } = await ownerAal2.rpc("return_task_to_inbox", {
+      p_task_id: taskId,
+    });
+    expect(back).toBeNull();
+    expect(task()).toEqual([]);
+    expect(await ownerItem()).toMatchObject(PENDING);
+  });
+});
+
 describe("privileges", () => {
   // truncate would skip RLS altogether.
   it.each([

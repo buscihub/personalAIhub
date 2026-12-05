@@ -6,6 +6,7 @@ import {
   parseTaskFilters,
   taskChangesSchema,
   taskCheckSchema,
+  taskSkipSchema,
 } from "@/lib/modules/organizzazione/tasks/schema";
 
 // Task 1.2: what a form or a URL may say about a task.
@@ -114,6 +115,35 @@ describe("taskChangesSchema", () => {
       taskChangesSchema.safeParse(form({ status: "archived" })).success,
     ).toBe(false);
   });
+
+  // Task 1.12: the form saves a skipped task as it is.
+  it("accepts skipped", () => {
+    expect(taskChangesSchema.parse(form({ status: "skipped" })).status).toBe(
+      "skipped",
+    );
+  });
+});
+
+// Task 1.12: "Salta" sends the id and the reason, optional.
+describe("taskSkipSchema", () => {
+  it("keeps the reason, trimmed, with plain line breaks", () => {
+    expect(
+      taskSkipSchema.parse({ id: AREA, reason: "  Non serve\r\npiù  " }),
+    ).toEqual({ id: AREA, reason: "Non serve\npiù" });
+  });
+
+  it.each([{ reason: "" }, { reason: " \r\n\t " }, {}])(
+    "gives no reason for %j",
+    (fields) => {
+      expect(taskSkipSchema.parse({ id: AREA, ...fields }).reason).toBeNull();
+    },
+  );
+
+  it("refuses an id that is not one", () => {
+    expect(taskSkipSchema.safeParse({ id: "x", reason: "" }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe("taskCheckSchema", () => {
@@ -143,6 +173,9 @@ describe("parseTaskFilters", () => {
     expect(
       parseTaskFilters({ area: "none", priorita: "none", stato: "all" }),
     ).toEqual({ area: "none", priority: "none", status: "all" });
+    expect(parseTaskFilters({ stato: "skipped" })).toEqual({
+      status: "skipped",
+    });
   });
 
   it.each([
@@ -163,7 +196,7 @@ describe("createTaskSchema", () => {
     expect(createTaskSchema.parse(form({ status })).status).toBe(status);
   });
 
-  it.each(["done", "", "x"])("refuses %j", (status) => {
+  it.each(["done", "skipped", "", "x"])("refuses %j", (status) => {
     expect(createTaskSchema.safeParse(form({ status })).success).toBe(false);
   });
 

@@ -45,6 +45,14 @@ describe("taskDetails", () => {
     expect(details({ due_date: "2027-01-01" }).late).toBe(false);
   });
 
+  // Task 1.12: skipped is closed, like done (ADR-0015).
+  it("says skipped, and a skipped task is never late", () => {
+    expect(details({ due_date: "2026-11-30", status: "skipped" })).toEqual({
+      details: "lun 30 nov, saltato",
+      late: false,
+    });
+  });
+
   it("leaves the due date out where the list already says it", () => {
     const task = {
       status: "todo",

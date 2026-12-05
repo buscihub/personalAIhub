@@ -53,6 +53,7 @@ const task = (title: string, fields: Partial<Task> = {}): Task => ({
   priority: null,
   due_date: null,
   area_id: null,
+  skip_reason: null,
   updated_at: "2026-12-01T08:00:00Z",
   ...fields,
 });

@@ -24,7 +24,15 @@ export function EditTaskForm({ task, areas }: { task: Task; areas: Area[] }) {
             defaultValue={task.status}
             error={errors?.status}
           >
-            {TASK_STATUSES.map((status) => (
+            {/* Skipped only for a task that already is: it is saved as it is, reason included.
+                A task is skipped from its button, which asks the reason. Skipped and done exclude
+                each other (ADR-0015): a skipped task is not completed, it goes back to Da fare or
+                In corso first. */}
+            {TASK_STATUSES.filter((status) =>
+              task.status === "skipped"
+                ? status !== "done"
+                : status !== "skipped",
+            ).map((status) => (
               <option key={status} value={status}>
                 {STATUS_LABELS[status]}
               </option>

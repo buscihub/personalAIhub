@@ -1,7 +1,7 @@
 # ADR-0014: Tipo e stato delle note separati
 
 - **Data:** 2026-12-02
-- **Stato:** Accettata
+- **Stato:** Accettata; lo stato `archived` delle note è sostituito da ADR-0016
 - **Task collegato:** 1.11
 
 ## Contesto

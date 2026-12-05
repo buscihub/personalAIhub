@@ -32,7 +32,9 @@ const {
   deleteTask,
   getTask,
   listTasks,
+  resumeTask,
   setTaskDone,
+  skipTask,
   updateTask,
 } = await import("@/lib/modules/organizzazione/tasks/repository");
 const { listAreas, selectableAreas } = await import("@/lib/core/areas");
@@ -219,10 +221,10 @@ describe("update", () => {
 describe("setTaskDone", () => {
   it("completes and reopens", async () => {
     const { id } = await create();
-    await setTaskDone(id, true);
+    expect(await setTaskDone(id, true)).toEqual({ ok: true });
     expect((await getTask(id))?.status).toBe("done");
     expect(await completedAt(id)).not.toBeNull();
-    await setTaskDone(id, false);
+    expect(await setTaskDone(id, false)).toEqual({ ok: true });
     expect((await getTask(id))?.status).toBe("todo");
     expect(await completedAt(id)).toBeNull();
   });
@@ -242,8 +244,205 @@ describe("setTaskDone", () => {
     expect((await getTask(id))?.status).toBe("in_progress");
   });
 
-  it("does nothing for a task that is gone", async () => {
-    await expect(setTaskDone(NO_ONE, true)).resolves.toBeUndefined();
+  it("completes a task in progress", async () => {
+    const { id } = await create();
+    await updateTask(id, { ...newTask(), status: "in_progress" });
+    expect(await setTaskDone(id, true)).toEqual({ ok: true });
+    expect((await getTask(id))?.status).toBe("done");
+  });
+
+  it("does nothing for a task that is gone, and says so", async () => {
+    expect(await setTaskDone(NO_ONE, true)).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+  });
+});
+
+// Task 1.12 (ADR-0015): skipped is closed, with an optional reason.
+describe("skipTask and resumeTask", () => {
+  it("skip an open task with a reason, and resume it as to do, without the reason", async () => {
+    const { id } = await create();
+    expect(await skipTask(id, "Non serve più")).toEqual({ ok: true });
+    expect(await getTask(id)).toMatchObject({
+      status: "skipped",
+      skip_reason: "Non serve più",
+    });
+    expect(await completedAt(id)).toBeNull();
+
+    expect(await resumeTask(id)).toEqual({ ok: true });
+    expect(await getTask(id)).toMatchObject({
+      status: "todo",
+      skip_reason: null,
+    });
+  });
+
+  it("skip a task in progress without a reason", async () => {
+    const { id } = await create();
+    await updateTask(id, { ...newTask(), status: "in_progress" });
+    expect(await skipTask(id, null)).toEqual({ ok: true });
+    expect(await getTask(id)).toMatchObject({
+      status: "skipped",
+      skip_reason: null,
+    });
+  });
+
+  it("do not skip a task that is done or already skipped, and leave it as it is", async () => {
+    const done = await create();
+    await setTaskDone(done.id, true);
+    const before = await getTask(done.id);
+    expect(await skipTask(done.id, "Tardi")).toEqual({
+      ok: false,
+      reason: "not_allowed",
+    });
+    expect(await getTask(done.id)).toEqual(before);
+
+    const skipped = await create();
+    await skipTask(skipped.id, "Primo motivo");
+    expect(await skipTask(skipped.id, "Secondo")).toEqual({
+      ok: false,
+      reason: "not_allowed",
+    });
+    expect((await getTask(skipped.id))?.skip_reason).toBe("Primo motivo");
+  });
+
+  it("resume only a skipped task: not one to do, in progress or done", async () => {
+    const working = await create();
+    await updateTask(working.id, { ...newTask(), status: "in_progress" });
+    const done = await create();
+    await setTaskDone(done.id, true);
+    const todo = await create();
+    for (const [id, status] of [
+      [working.id, "in_progress"],
+      [done.id, "done"],
+      [todo.id, "todo"],
+    ] as const) {
+      expect(await resumeTask(id)).toEqual({
+        ok: false,
+        reason: "not_allowed",
+      });
+      expect((await getTask(id))?.status).toBe(status);
+    }
+  });
+
+  it("say that a task is gone", async () => {
+    expect(await skipTask(NO_ONE, null)).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+    expect(await resumeTask(NO_ONE)).toEqual({
+      ok: false,
+      reason: "not_found",
+    });
+  });
+
+  it("do not complete a skipped task from its check: row and reason stay as they are", async () => {
+    const { id } = await create();
+    await skipTask(id, "Rimandato");
+    const before = await getTask(id);
+    expect(await setTaskDone(id, true)).toEqual({
+      ok: false,
+      reason: "not_allowed",
+    });
+    expect(await getTask(id)).toEqual(before);
+    expect(before?.skip_reason).toBe("Rimandato");
+    expect(await completedAt(id)).toBeNull();
+    // Nor is it reopened: "Riapri" is only for a task that is done.
+    expect(await setTaskDone(id, false)).toEqual({
+      ok: false,
+      reason: "not_allowed",
+    });
+    expect(await getTask(id)).toEqual(before);
+  });
+
+  it("do not let the form complete a skipped task: row and reason stay as they are", async () => {
+    const { id } = await create();
+    await skipTask(id, "Rimandato");
+    const before = await getTask(id);
+    expect(
+      await updateTask(id, {
+        ...newTask({ title: "Vecchia" }),
+        status: "done",
+      }),
+    ).toEqual({ ok: false, reason: "not_allowed" });
+    expect(await getTask(id)).toEqual(before);
+    expect(await completedAt(id)).toBeNull();
+  });
+
+  it("let the form save a completed task as it is, and complete an open one", async () => {
+    const done = await create();
+    await setTaskDone(done.id, true);
+    const completed = await completedAt(done.id);
+    expect(
+      await updateTask(done.id, {
+        ...newTask({ title: "Nuovo" }),
+        status: "done",
+      }),
+    ).toMatchObject({ ok: true, task: { title: "Nuovo", status: "done" } });
+    expect(await completedAt(done.id)).toBe(completed);
+
+    const todo = await create();
+    expect(
+      await updateTask(todo.id, { ...newTask(), status: "done" }),
+    ).toMatchObject({ ok: true, task: { status: "done" } });
+  });
+
+  it("let the form take a skipped task back to do or in progress, without the reason", async () => {
+    for (const status of ["todo", "in_progress"] as const) {
+      const { id } = await create();
+      await skipTask(id, "Rimandato");
+      expect(await updateTask(id, { ...newTask(), status })).toMatchObject({
+        ok: true,
+        task: { status, skip_reason: null },
+      });
+    }
+  });
+
+  it("keep the reason when the form saves a skipped task as it is", async () => {
+    const { id } = await create();
+    await skipTask(id, "Rimandato");
+    expect(
+      await updateTask(id, {
+        ...newTask({ title: "Nuovo" }),
+        status: "skipped",
+      }),
+    ).toMatchObject({ ok: true, task: { status: "skipped" } });
+    expect(await getTask(id)).toMatchObject({
+      title: "Nuovo",
+      status: "skipped",
+      skip_reason: "Rimandato",
+    });
+    // Another status from the form: the trigger clears the reason.
+    await updateTask(id, { ...newTask(), status: "in_progress" });
+    expect((await getTask(id))?.skip_reason).toBeNull();
+  });
+
+  it("do not let the form put a task to do, in progress or done into 'skipped'", async () => {
+    const todo = await create();
+    const working = await create();
+    await updateTask(working.id, { ...newTask(), status: "in_progress" });
+    const done = await create();
+    await setTaskDone(done.id, true);
+    // A task resumed meanwhile, saved from a page that still showed it skipped.
+    const resumed = await create();
+    await skipTask(resumed.id, "Rimandato");
+    await resumeTask(resumed.id);
+    for (const { id } of [todo, working, done, resumed]) {
+      const before = await getTask(id);
+      expect(
+        await updateTask(id, {
+          ...newTask({ title: "Vecchia" }),
+          status: "skipped",
+        }),
+      ).toEqual({ ok: false, reason: "not_allowed" });
+      expect(await getTask(id)).toEqual(before);
+    }
+  });
+
+  it("say that a task is gone before saying it is not skipped", async () => {
+    expect(
+      await updateTask(NO_ONE, { ...newTask(), status: "skipped" }),
+    ).toEqual({ ok: false, reason: "not_found" });
   });
 });
 
@@ -321,6 +520,19 @@ describe("list", () => {
       "in corso",
       "fatto",
     ]);
+  });
+
+  // Task 1.12: skipped is closed too, and has a filter of its own.
+  it("hides the skipped tasks unless asked for", async () => {
+    await create({ title: "da fare", due_date: "2026-12-01" });
+    const skipped = await create({ title: "saltato", due_date: "2026-12-02" });
+    await skipTask(skipped.id, null);
+
+    expect(await titles()).toEqual(["da fare"]);
+    expect(await titles({ status: "skipped" })).toEqual(["saltato"]);
+    expect(await titles({ status: "all" })).toEqual(["da fare", "saltato"]);
+    // The Today view asks for the default list up to today.
+    expect(await titles({ dueBy: "2026-12-31" })).toEqual(["da fare"]);
   });
 
   it("up to a day: the late ones and the ones of that day, still to be done", async () => {
@@ -461,6 +673,9 @@ describe("other sessions", () => {
       await updateTask(task.id, { ...newTask(), status: "done" }),
     ).toMatchObject({ reason: "not_found" });
     await setTaskDone(task.id, true);
+    expect(await skipTask(task.id, "Altrui")).toMatchObject({
+      reason: "not_found",
+    });
     expect(await deleteTask(task.id)).toBe(false);
     session = owner;
     expect(await getTask(task.id)).toEqual(task);
@@ -474,6 +689,9 @@ describe("other sessions", () => {
     expect(await getTask(task.id)).toBeNull();
     await expect(createTask(newTask())).rejects.toThrow("(42501)");
     await setTaskDone(task.id, true);
+    expect(await skipTask(task.id, null)).toMatchObject({
+      reason: "not_found",
+    });
     expect(await deleteTask(task.id)).toBe(false);
     session = owner;
     expect(await getTask(task.id)).toEqual(task);

@@ -47,7 +47,7 @@ export function TaskFilters({
         name={FILTER_PARAMS.status}
         defaultValue={filters.status ?? ""}
       >
-        <option value="">Da completare</option>
+        <option value="">Da fare e in corso</option>
         {TASK_STATUSES.map((status) => (
           <option key={status} value={status}>
             {STATUS_LABELS[status]}

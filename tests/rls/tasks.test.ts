@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Constants, type TablesInsert } from "@/lib/db/database.types";
+import { localSql } from "@/tests/helpers/local-sql";
 import {
+  adminClient,
   createTestUser,
   deleteUsersByEmail,
   enrollTotp,
@@ -216,6 +218,107 @@ describe("completed_at", () => {
   });
 });
 
+// Task 1.12 (ADR-0015): the reason of a skipped task. Only on a skipped task, never blank, and
+// cleared by the database when the task leaves "skipped", whoever writes the row.
+describe("skip_reason", () => {
+  it("is kept on a skipped task, created or updated as such", async () => {
+    const skipped = await updateTask(taskId, {
+      status: "skipped",
+      skip_reason: "Non serve più",
+    });
+    expect(skipped).toMatchObject({
+      status: "skipped",
+      skip_reason: "Non serve più",
+      completed_at: null,
+    });
+
+    // An import may carry its own skipped tasks.
+    const created = await createTask({
+      title: "Imported",
+      status: "skipped",
+      skip_reason: "Da Notion",
+    });
+    expect(created.skip_reason).toBe("Da Notion");
+  });
+
+  it("may be missing", async () => {
+    const skipped = await updateTask(taskId, { status: "skipped" });
+    expect(skipped.skip_reason).toBeNull();
+  });
+
+  it.each(["", "   ", "\n\t "])("cannot be blank (%j)", async (reason) => {
+    const { error } = await ownerAal2
+      .from("tasks")
+      .update({ status: "skipped", skip_reason: reason })
+      .eq("id", taskId);
+    expect(error?.code).toBe("23514");
+    expect(await ownerTask()).toMatchObject({
+      status: "todo",
+      skip_reason: null,
+    });
+  });
+
+  it("is cleared, not refused, when it comes with another status", async () => {
+    const updated = await updateTask(taskId, {
+      status: "in_progress",
+      skip_reason: "Ignored",
+    });
+    expect(updated.skip_reason).toBeNull();
+
+    const created = await createTask({
+      title: "Not skipped",
+      skip_reason: "Ignored",
+    });
+    expect(created.skip_reason).toBeNull();
+  });
+
+  it.each(["todo", "in_progress", "done"] as const)(
+    "is cleared when a skipped task becomes %s",
+    async (status) => {
+      await updateTask(taskId, { status: "skipped", skip_reason: "Reason" });
+      const task = await updateTask(taskId, { status });
+      expect(task.skip_reason).toBeNull();
+      expect(task.completed_at === null).toBe(status !== "done");
+    },
+  );
+
+  it("is cleared for service_role too, which skips RLS but not triggers", async () => {
+    await updateTask(taskId, { status: "skipped", skip_reason: "Reason" });
+    const { data, error } = await adminClient()
+      .from("tasks")
+      .update({ status: "todo" })
+      .eq("id", taskId)
+      .select("status, skip_reason")
+      .single();
+    expect(error).toBeNull();
+    expect(data).toEqual({ status: "todo", skip_reason: null });
+  });
+
+  it("does not leave completed_at on a done task that is skipped", async () => {
+    await updateTask(taskId, { status: "done" });
+    const skipped = await updateTask(taskId, {
+      status: "skipped",
+      completed_at: "2000-01-01T00:00:00Z",
+    });
+    expect(skipped.completed_at).toBeNull();
+  });
+
+  // The check is the guarantee behind the trigger: with triggers off (replica mode, owner only)
+  // a reason on a task that is not skipped is still refused.
+  it("is refused by the check on a task that is not skipped, without the trigger", () => {
+    expect(() =>
+      localSql(`
+        set session_replication_role = replica;
+        insert into public.tasks (user_id, title, status, skip_reason)
+        values ('${owner.id}', 'No trigger', 'todo', 'Reason');
+      `),
+    ).toThrow(/tasks_skip_reason_only_when_skipped/);
+    expect(
+      localSql(`select count(*) from public.tasks where title = 'No trigger';`),
+    ).toEqual(["0"]);
+  });
+});
+
 describe("enums", () => {
   it("sort in the declared order, empty priority last", async () => {
     const { data: created, error } = await ownerAal2
@@ -259,12 +362,38 @@ describe("enums", () => {
     ]);
   });
 
+  // Task 1.12: the value added later, after done.
+  it("sort skipped after done", async () => {
+    const { data: created, error } = await ownerAal2
+      .from("tasks")
+      .insert([
+        { title: "a", status: "skipped" },
+        { title: "b", status: "done" },
+        { title: "c", status: "todo" },
+      ])
+      .select("id");
+    expect(error).toBeNull();
+    const byStatus = await ownerAal2
+      .from("tasks")
+      .select("status")
+      .in(
+        "id",
+        created!.map(({ id }) => id),
+      )
+      .order("status");
+    expect(byStatus.data?.map(({ status }) => status)).toEqual([
+      "todo",
+      "done",
+      "skipped",
+    ]);
+  });
+
   it("are in the generated types in the same order", () => {
     expect(Constants.public.Enums).toEqual({
       note_kind: ["idea", "resource", "note"],
       note_status: ["active", "archived"],
       task_priority: ["high", "medium", "low"],
-      task_status: ["todo", "in_progress", "done"],
+      task_status: ["todo", "in_progress", "done", "skipped"],
     });
   });
 });

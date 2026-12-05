@@ -12,6 +12,7 @@ export type Task = Pick<
   | "priority"
   | "due_date"
   | "area_id"
+  | "skip_reason"
   | "updated_at"
 >;
 export type TaskStatus = Task["status"];
@@ -27,11 +28,24 @@ export const NEW_TASK_STATUSES = [
   "in_progress",
 ] as const satisfies readonly TaskStatus[];
 
+// The open tasks: the default list and the Today view show only these. Done and skipped are closed
+// (ADR-0015). A list of the open ones, not of the closed ones: a status added one day stays out of
+// the default list until someone decides otherwise.
+export const OPEN_TASK_STATUSES = [
+  "todo",
+  "in_progress",
+] as const satisfies readonly TaskStatus[];
+
+export function isOpenTask(status: TaskStatus): boolean {
+  return (OPEN_TASK_STATUSES as readonly TaskStatus[]).includes(status);
+}
+
 // Record: a value added to the enum without its label does not typecheck.
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   todo: "Da fare",
   in_progress: "In corso",
   done: "Completato",
+  skipped: "Saltato",
 };
 export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   high: "Alta",
@@ -39,7 +53,7 @@ export const PRIORITY_LABELS: Record<TaskPriority, string> = {
   low: "Bassa",
 };
 
-// Completed tasks are hidden by default.
+// Without a status, only the open tasks.
 export type TaskFilters = {
   area?: string;
   priority?: TaskPriority | typeof NONE;

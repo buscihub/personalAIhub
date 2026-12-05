@@ -7,6 +7,14 @@ Una voce per task chiuso: data, task, cosa è cambiato.
 
 ---
 
+## 2026-12-05 — 1.12 Task saltati
+
+- Migrazioni in due file: `supabase/migrations/20261204132918_task_skipped_value.sql` (valore `skipped` nell'enum `task_status`) e `supabase/migrations/20261204132920_task_skipped.sql` (colonna `tasks.skip_reason` con vincolo, trigger `tasks_clear_skip_reason`, `return_task_to_inbox` solo per task `todo` e `in_progress`). `lib/db/database.types.ts` aggiornato. ADR-0015 con la regola "saltato e completato si escludono"; spuntato 1.12 in §5.1 del design doc.
+- Repository (`lib/modules/organizzazione/tasks/repository.ts`): `skipTask` (solo da task aperti, con motivo facoltativo) e `resumeTask` (solo da saltato, torna "Da fare"); `setTaskDone` non completa un saltato; `updateTask` rifiuta Completato su un saltato e Saltato su un task non saltato (esito `not_allowed`); la lista senza filtro di stato mostra solo task aperti. `schema.ts`: `taskSkipSchema`; `values.ts`: `isOpenTask`, etichetta "Saltato"; `details.ts`: un saltato non è mai in ritardo e nei dettagli compare "saltato".
+- Pagina del task (`app/(organizzazione)/task/[id]/page.tsx`): pulsante "Salta" con conferma e campo motivo; per un task saltato, riquadro con il motivo e pulsante "Riprendi"; "Riporta in Inbox" solo per task aperti. Modulo di modifica: Saltato offerto solo a un task già saltato, Completato non offerto. Azioni `skipTaskAction` e `resumeTaskAction` in `task/actions.ts`, messaggi in `task/messages.ts`. `components/ui/confirm-dialog.tsx` accetta campi extra (`children`) e `variant`; `components/ui/task-row.tsx` non mostra la casella ai task saltati. Filtro per stato con l'opzione Saltato; il predefinito si chiama "Da fare e in corso". La vista Oggi non mostra i saltati, perché usa la lista senza filtro di stato.
+- Test: estesi `tests/app/task-actions.test.ts`, `tests/components/ui.test.ts`, `tests/db/tasks-repository.test.ts`, `tests/e2e/tasks.spec.ts`, `tests/modules/tasks-details.test.ts`, `tests/modules/tasks-schema.test.ts`, `tests/rls/tasks.test.ts`, `tests/rls/inbox-items.test.ts`, `tests/rls/functions.test.ts`; adattato `tests/app/today-page.test.ts`.
+- Nella stessa modifica, senza spuntare 1.13: documenti per il task 1.13 (ADR-0016 note senza archivio, §3.3, riga 1.13 di §5.1, §6 del design doc).
+
 ## 2026-12-02 — 1.11 Tipo delle note separato dallo stato
 
 - Nuova migrazione `supabase/migrations/20261202181737_note_kind.sql`: enum `note_kind` (idea, resource, note) e colonna `notes.kind` (predefinito `note`); `note_status` ridotto ad `active` e `archived`. Le note esistenti diventano Idea attive (o archiviate), senza cambiare `updated_at`. Non ancora applicata nel cloud. `lib/db/database.types.ts` rigenerato.

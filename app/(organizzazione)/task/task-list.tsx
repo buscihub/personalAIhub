@@ -7,7 +7,8 @@ import type { Task } from "@/lib/modules/organizzazione/tasks/values";
 import { setTaskDoneAction } from "./actions";
 
 // The rows of some tasks, to open and to complete. The check works from any page: its action
-// renders again the page it was sent from.
+// renders again the page it was sent from. A skipped task has no check: it is not completed, it is
+// resumed from its page (ADR-0015); its details already say "saltato".
 export function TaskList({
   label,
   tasks,
@@ -39,7 +40,7 @@ export function TaskList({
           done={task.status === "done"}
           {...taskDetails(task, today, { dueDate })}
           area={task.area_id ? areaById.get(task.area_id) : null}
-          onCheck={setTaskDoneAction}
+          onCheck={task.status === "skipped" ? undefined : setTaskDoneAction}
         />
       ))}
     </ul>

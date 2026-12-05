@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { FormMessage } from "@/components/forms/form-message";
 import { runAction } from "@/components/forms/run-action";
@@ -11,6 +11,9 @@ export type ConfirmResult = { error: string | null };
 // A button that asks before doing something that cannot be undone. Built on the native <dialog>
 // (ADR-0012): showModal() gives the focus trap, the inert page behind, Esc and role="dialog".
 // `fields` become hidden inputs of the form: the action reads them from its FormData.
+// `children` are more fields of the same form, between the text and the buttons (e.g. a reason).
+// `variant`: "danger" (the default) for what cannot be undone; "default" for a choice that can be
+// changed later, which is asked anyway because it has something to fill in.
 // On an error, returned or thrown, the dialog stays open and shows it; otherwise it closes.
 export function ConfirmDialog({
   triggerLabel,
@@ -19,6 +22,8 @@ export function ConfirmDialog({
   confirmLabel,
   fields,
   action,
+  children,
+  variant = "danger",
 }: {
   triggerLabel: string;
   title: string;
@@ -26,7 +31,10 @@ export function ConfirmDialog({
   confirmLabel: string;
   fields: Record<string, string>;
   action: (formData: FormData) => Promise<ConfirmResult>;
+  children?: ReactNode;
+  variant?: "danger" | "default";
 }) {
+  const danger = variant === "danger";
   const id = useId();
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -51,7 +59,7 @@ export function ConfirmDialog({
     <>
       <Button
         ref={triggerRef}
-        variant="danger"
+        variant={danger ? "danger" : "secondary"}
         aria-haspopup="dialog"
         onClick={() => {
           setError(null);
@@ -79,8 +87,10 @@ export function ConfirmDialog({
           <p id={`${id}-description`} className="wrap-break-word">
             {description}
           </p>
+          {children}
           <FormMessage message={error} tone="error" />
-          {/* "Annulla" first: showModal() focuses the first control, and Enter must not delete. */}
+          {/* "Annulla" before the button that confirms: showModal() focuses the first control (a
+              field of `children`, if any), and Enter must not delete. */}
           <div className="mt-2 flex flex-wrap justify-end gap-2">
             <Button
               variant="secondary"
@@ -88,7 +98,10 @@ export function ConfirmDialog({
             >
               Annulla
             </Button>
-            <ConfirmButton label={confirmLabel} />
+            <ConfirmButton
+              label={confirmLabel}
+              variant={danger ? "danger" : "primary"}
+            />
           </div>
         </form>
       </dialog>
@@ -97,10 +110,16 @@ export function ConfirmDialog({
 }
 
 // useFormStatus reads the form above it: while the action runs a second tap does nothing.
-function ConfirmButton({ label }: { label: string }) {
+function ConfirmButton({
+  label,
+  variant,
+}: {
+  label: string;
+  variant: "danger" | "primary";
+}) {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" variant="danger" disabled={pending}>
+    <Button type="submit" variant={variant} disabled={pending}>
       {label}
     </Button>
   );
