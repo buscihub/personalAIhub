@@ -1,0 +1,11 @@
+-- Task 1.12: "skipped", a task that was decided against (ADR-0015, design doc §3.3).
+--
+-- Alone in its file on purpose. A value added to an enum cannot be used in the transaction that adds
+-- it (Postgres refuses it with "unsafe use of new value"), and the CLI runs each migration file in a
+-- transaction of its own: the column, the check, the trigger and the function that name 'skipped'
+-- are in the next migration, which runs after this one is committed.
+--
+-- Adding a value does not rewrite the table (removing one would need a new type, as in ADR-0014).
+-- "after 'done'": the declared order is the sort order, so "order by status" gives todo,
+-- in_progress, done, skipped.
+alter type public.task_status add value 'skipped' after 'done';

@@ -2,7 +2,8 @@
 
 import { useActionState } from "react";
 import { FormMessage } from "@/components/forms/form-message";
-import { buttonClass, inputClass, labelClass } from "@/components/forms/styles";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import type { MfaFormState } from "./actions";
 
 const initialState: MfaFormState = { error: null };
@@ -25,24 +26,21 @@ export function CodeForm({
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
-      <label className={labelClass}>
-        Codice a 6 cifre
-        <input
-          name="code"
-          type="text"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          pattern="[0-9 ]{6,7}"
-          maxLength={7}
-          required
-          autoFocus
-          className={inputClass}
-        />
-      </label>
+      <Field
+        label="Codice a 6 cifre"
+        name="code"
+        type="text"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        pattern="[0-9 ]{6,7}"
+        maxLength={7}
+        required
+        autoFocus
+      />
       <FormMessage message={state.error} tone="error" />
-      <button type="submit" disabled={pending} className={buttonClass}>
+      <Button type="submit" disabled={pending}>
         {pending ? "Verifica…" : submitLabel}
-      </button>
+      </Button>
     </form>
   );
 }

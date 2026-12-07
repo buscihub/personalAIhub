@@ -34,16 +34,219 @@ export type Database = {
   };
   public: {
     Tables: {
-      [_ in never]: never;
+      areas: {
+        Row: {
+          archived: boolean;
+          color: string | null;
+          created_at: string;
+          emoji: string | null;
+          id: string;
+          name: string;
+          sort_order: number;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          archived?: boolean;
+          color?: string | null;
+          created_at?: string;
+          emoji?: string | null;
+          id?: string;
+          name: string;
+          sort_order?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          archived?: boolean;
+          color?: string | null;
+          created_at?: string;
+          emoji?: string | null;
+          id?: string;
+          name?: string;
+          sort_order?: number;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      inbox_items: {
+        Row: {
+          created_at: string;
+          id: string;
+          processed_at: string | null;
+          result_id: string | null;
+          result_type: string | null;
+          source: string;
+          text: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          processed_at?: string | null;
+          result_id?: string | null;
+          result_type?: string | null;
+          source?: string;
+          text: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          processed_at?: string | null;
+          result_id?: string | null;
+          result_type?: string | null;
+          source?: string;
+          text?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      notes: {
+        Row: {
+          abandon_reason: string | null;
+          area_id: string | null;
+          body: string | null;
+          created_at: string;
+          id: string;
+          kind: Database["public"]["Enums"]["note_kind"];
+          status: Database["public"]["Enums"]["note_status"];
+          title: string;
+          updated_at: string;
+          url: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          abandon_reason?: string | null;
+          area_id?: string | null;
+          body?: string | null;
+          created_at?: string;
+          id?: string;
+          kind?: Database["public"]["Enums"]["note_kind"];
+          status?: Database["public"]["Enums"]["note_status"];
+          title: string;
+          updated_at?: string;
+          url?: string | null;
+          user_id?: string;
+        };
+        Update: {
+          abandon_reason?: string | null;
+          area_id?: string | null;
+          body?: string | null;
+          created_at?: string;
+          id?: string;
+          kind?: Database["public"]["Enums"]["note_kind"];
+          status?: Database["public"]["Enums"]["note_status"];
+          title?: string;
+          updated_at?: string;
+          url?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "notes_area_id_user_id_fkey";
+            columns: ["area_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "areas";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
+      tasks: {
+        Row: {
+          area_id: string | null;
+          completed_at: string | null;
+          created_at: string;
+          due_date: string | null;
+          id: string;
+          notes: string | null;
+          priority: Database["public"]["Enums"]["task_priority"] | null;
+          skip_reason: string | null;
+          status: Database["public"]["Enums"]["task_status"];
+          title: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          area_id?: string | null;
+          completed_at?: string | null;
+          created_at?: string;
+          due_date?: string | null;
+          id?: string;
+          notes?: string | null;
+          priority?: Database["public"]["Enums"]["task_priority"] | null;
+          skip_reason?: string | null;
+          status?: Database["public"]["Enums"]["task_status"];
+          title: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Update: {
+          area_id?: string | null;
+          completed_at?: string | null;
+          created_at?: string;
+          due_date?: string | null;
+          id?: string;
+          notes?: string | null;
+          priority?: Database["public"]["Enums"]["task_priority"] | null;
+          skip_reason?: string | null;
+          status?: Database["public"]["Enums"]["task_status"];
+          title?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "tasks_area_id_user_id_fkey";
+            columns: ["area_id", "user_id"];
+            isOneToOne: false;
+            referencedRelation: "areas";
+            referencedColumns: ["id", "user_id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      [_ in never]: never;
+      return_note_to_inbox: { Args: { p_note_id: string }; Returns: undefined };
+      return_task_to_inbox: { Args: { p_task_id: string }; Returns: undefined };
+      sort_inbox_item_to_note: {
+        Args: {
+          p_area_id?: string;
+          p_body?: string;
+          p_item_id: string;
+          p_title: string;
+          p_url?: string;
+        };
+        Returns: string;
+      };
+      sort_inbox_item_to_task: {
+        Args: {
+          p_area_id?: string;
+          p_due_date?: string;
+          p_item_id: string;
+          p_notes?: string;
+          p_priority?: Database["public"]["Enums"]["task_priority"];
+          p_title: string;
+        };
+        Returns: string;
+      };
     };
     Enums: {
-      [_ in never]: never;
+      note_kind: "idea" | "resource" | "note";
+      note_status: "active" | "abandoned";
+      task_priority: "high" | "medium" | "low";
+      task_status: "todo" | "in_progress" | "done" | "skipped";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -173,6 +376,11 @@ export const Constants = {
     Enums: {},
   },
   public: {
-    Enums: {},
+    Enums: {
+      note_kind: ["idea", "resource", "note"],
+      note_status: ["active", "abandoned"],
+      task_priority: ["high", "medium", "low"],
+      task_status: ["todo", "in_progress", "done", "skipped"],
+    },
   },
 } as const;

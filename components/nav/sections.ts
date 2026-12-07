@@ -1,4 +1,4 @@
-import { HOME_PATH } from "@/lib/core/routes";
+import { AREAS_PATH, HOME_PATH, LINKS_PATH } from "@/lib/core/routes";
 
 // The sections of the Organizzazione module (§1.2, §3.2), in navigation order.
 export type NavSection = { href: string; label: string };
@@ -10,6 +10,12 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   { href: "/note", label: "Note" },
   { href: "/calendario", label: "Calendario" },
   { href: "/revisioni", label: "Revisioni" },
+];
+
+// The pages of the menu "Altro" (ADR-0012): the bar has no room for a seventh cell.
+export const MORE_PAGES: readonly NavSection[] = [
+  { href: LINKS_PATH, label: "Collegamenti" },
+  { href: AREAS_PATH, label: "Aree" },
 ];
 
 // A section is active on its own page and on the pages below it (/task/123 keeps "Task" lit).

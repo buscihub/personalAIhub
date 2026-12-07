@@ -1,20 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
-import { loginWithPassword, submitCode } from "./helpers/pages";
-import {
-  createTestUser,
-  deleteUsersByEmail,
-  enrollVerifiedTotp,
-} from "./helpers/supabase";
-import { totpCode } from "./helpers/totp";
+import { logOut, moreButton, signInNewUser } from "./helpers/pages";
+import { deleteUsersByEmail } from "./helpers/supabase";
 
 // Task 0.6: after login + code, the navigation is visible and every section opens its page,
 // on a phone (bottom bar) and on a desktop (sidebar).
 
 const SECTIONS = [
-  { label: "Oggi", path: "/" },
-  { label: "Inbox", path: "/inbox" },
-  { label: "Task", path: "/task" },
-  { label: "Note", path: "/note" },
+  // The real pages (tasks 1.2 to 1.5): their own content instead of the placeholder.
+  { label: "Oggi", path: "/", content: "Nessuna scadenza oggi." },
+  { label: "Inbox", path: "/inbox", content: "Niente da smistare." },
+  { label: "Task", path: "/task", content: "Nessun task da completare." },
+  { label: "Note", path: "/note", content: "Nessuna nota da mostrare." },
   { label: "Calendario", path: "/calendario" },
   { label: "Revisioni", path: "/revisioni" },
 ];
@@ -28,17 +24,13 @@ test.afterAll(async () => {
 async function signIn(page: Page, name: string) {
   const email = `e2e-nav-${name}@example.invalid`;
   emails.push(email);
-  const user = await createTestUser(email);
-  const secret = await enrollVerifiedTotp(user);
-  await loginWithPassword(page, user);
-  await submitCode(page, totpCode(secret), "Verifica");
-  await expect(page).toHaveURL(/\/$/);
+  await signInNewUser(page, email);
 }
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Sezioni" });
 
 async function visitEverySection(page: Page) {
-  for (const { label, path } of SECTIONS) {
+  for (const { label, path, content = /In arrivo/ } of SECTIONS) {
     await nav(page).getByRole("link", { name: label, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${path === "/" ? "" : path}/?$`));
     expect(new URL(page.url()).pathname).toBe(path);
@@ -52,10 +44,7 @@ async function visitEverySection(page: Page) {
     // Next keeps the pages already visited mounted but hidden (React <Activity>): only the
     // visible text counts.
     await expect(
-      page
-        .getByRole("main")
-        .getByText(/In arrivo/)
-        .filter({ visible: true }),
+      page.getByRole("main").getByText(content).filter({ visible: true }),
     ).toHaveCount(1);
   }
 }
@@ -79,11 +68,56 @@ test.describe("phone", () => {
     for (const link of await nav(page).getByRole("link").all()) {
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
+    await expect(nav(page).getByRole("link")).toHaveCount(6);
+    expect((await moreButton(page).boundingBox())!.y).toBeLessThan(44);
 
     await visitEverySection(page);
 
-    await page.getByRole("button", { name: "Esci" }).click();
+    await logOut(page);
     await expect(page).toHaveURL(/\/login$/);
+  });
+
+  // Task 1.8 (ADR-0012): the bars are glass, the content stays reachable under them.
+  test("bars of glass, opaque when transparency is reduced; content clear of them", async ({
+    page,
+  }) => {
+    await signIn(page, "glass");
+    const bars = [
+      nav(page).getByRole("list"),
+      page.getByText("Hub personale", { exact: true }).locator("../.."),
+    ];
+    const look = (bar: (typeof bars)[number]) =>
+      bar.evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          blur: style.backdropFilter,
+          color: style.backgroundColor,
+        };
+      });
+
+    for (const bar of bars) {
+      const { blur, color } = await look(bar);
+      expect(blur).toContain("blur");
+      // Transparent: the computed color has an alpha.
+      expect(color).toMatch(/rgba\(|\//);
+    }
+
+    // The bottom bar covers the end of the screen: main leaves at least that much room.
+    const barTop = (await bars[0].boundingBox())!.y;
+    const clearance = await page
+      .getByRole("main")
+      .evaluate((main) => parseFloat(getComputedStyle(main).paddingBottom));
+    expect(clearance).toBeGreaterThanOrEqual(844 - barTop);
+
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-transparency", value: "reduce" }],
+    });
+    for (const bar of bars) {
+      const { blur, color } = await look(bar);
+      expect(blur).toBe("none");
+      expect(color).toMatch(/^rgb\([^/]*\)$/);
+    }
   });
 });
 
@@ -111,7 +145,7 @@ test.describe("desktop", () => {
       page.getByRole("link", { name: "Vai al contenuto" }),
     ).toBeFocused();
 
-    await page.getByRole("button", { name: "Esci" }).click();
+    await logOut(page);
     await expect(page).toHaveURL(/\/login$/);
   });
 });

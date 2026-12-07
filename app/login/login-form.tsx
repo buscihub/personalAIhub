@@ -2,7 +2,8 @@
 
 import { useActionState } from "react";
 import { FormMessage } from "@/components/forms/form-message";
-import { buttonClass, inputClass, labelClass } from "@/components/forms/styles";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
 import { login, type LoginState } from "./actions";
 
 const initialState: LoginState = { error: null };
@@ -12,30 +13,24 @@ export function LoginForm() {
 
   return (
     <form action={formAction} className="flex flex-col gap-4">
-      <label className={labelClass}>
-        Email
-        <input
-          name="email"
-          type="email"
-          autoComplete="username"
-          required
-          className={inputClass}
-        />
-      </label>
-      <label className={labelClass}>
-        Password
-        <input
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-          className={inputClass}
-        />
-      </label>
+      <Field
+        label="Email"
+        name="email"
+        type="email"
+        autoComplete="username"
+        required
+      />
+      <Field
+        label="Password"
+        name="password"
+        type="password"
+        autoComplete="current-password"
+        required
+      />
       <FormMessage message={state.error} tone="error" />
-      <button type="submit" disabled={pending} className={buttonClass}>
+      <Button type="submit" disabled={pending}>
         {pending ? "Accesso…" : "Accedi"}
-      </button>
+      </Button>
     </form>
   );
 }

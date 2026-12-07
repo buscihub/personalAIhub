@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { FormMessage } from "@/components/forms/form-message";
+import { authPageClass, textActionClass } from "@/components/forms/styles";
 import { RequestResetForm } from "./request-form";
 
 export const metadata: Metadata = {
@@ -14,8 +15,10 @@ export default function ResetPasswordPage({
   searchParams,
 }: PageProps<"/reset-password">) {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center gap-6 px-4">
-      <h1 className="text-2xl font-semibold">Reimposta la password</h1>
+    <main className={authPageClass}>
+      <h1 className="text-3xl font-bold tracking-tight">
+        Reimposta la password
+      </h1>
       <Suspense fallback={null}>
         <InvalidLinkNotice searchParams={searchParams} />
       </Suspense>
@@ -24,7 +27,7 @@ export default function ResetPasswordPage({
         browser o da un&apos;altra app non funziona.
       </p>
       <RequestResetForm />
-      <Link href="/login" className="text-sm text-accent">
+      <Link href="/login" className={textActionClass}>
         Torna all&apos;accesso
       </Link>
     </main>
