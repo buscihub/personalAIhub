@@ -1241,7 +1241,7 @@ describe("return_task_to_inbox and a skipped task", () => {
 });
 
 // Task 1.13 (ADR-0016): an abandoned note is closed. Only active notes go back. The function is the
-// one redefined by note_kind: the old one compared with 'archived', which no longer exists.
+// one redefined by note_abandoned: the old one compared with 'archived', which no longer exists.
 describe("return_note_to_inbox and an abandoned note", () => {
   it("refuses it, changing nothing, until it is active again", async () => {
     const { data: noteId, error } = await sortings[1].sort(ownerAal2, itemId);

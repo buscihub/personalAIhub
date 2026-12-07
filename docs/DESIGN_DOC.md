@@ -402,7 +402,7 @@ verificato.
 - [x] 1.10 Eliminazione di un'area non usata da task e note (con conferma); se è usata, l'app dice quanti task e note la usano; migrazione nuova (ADR-0013)
 - [x] 1.11 Tipo delle note (Idea, Risorsa, Appunto) separato dallo stato (Attiva, Archiviata): migrazione nuova, filtro per tipo, pulsanti di stato nella pagina della nota (ADR-0014)
 - [x] 1.12 Task saltati: stato `skipped` (Saltato) con motivo facoltativo `skip_reason`, migrazione nuova (enum, colonna, vincolo, trigger, `return_task_to_inbox` solo per task aperti); pulsanti "Salta" (conferma con motivo) e "Riprendi" nella pagina del task, motivo mostrato lì; esclusi dalla lista predefinita e dalla vista Oggi, filtro per stato (ADR-0015)
-- [x] 1.13 Note abbandonate: stato `abandoned` (Abbandonata) per tutti i tipi al posto di `archived` (le archiviate diventano abbandonate), con motivo facoltativo `abandon_reason`; tipo e `return_note_to_inbox` (solo note attive) nella migrazione `note_kind`, colonna, vincolo e trigger in una migrazione nuova; pulsanti Attiva / Abbandonata (conferma e motivo) nella pagina della nota; lista predefinita solo note attive, filtro per stato (ADR-0015, ADR-0016)
+- [x] 1.13 Note abbandonate: stato `abandoned` (Abbandonata) per tutti i tipi al posto di `archived` (le archiviate diventano abbandonate), con motivo facoltativo `abandon_reason`; una migrazione nuova sostituisce il tipo, ridefinisce `return_note_to_inbox` (solo note attive) e aggiunge colonna, vincolo e trigger; pulsanti Attiva / Abbandonata (conferma e motivo) nella pagina della nota; lista predefinita solo note attive, filtro per stato (ADR-0015, ADR-0016)
 - **Ordine:** 1.1 → 1.8 → 1.2 → 1.3 → 1.4 → 1.5 → 1.6 → 1.7 → 1.9 → 1.10 → 1.11 → 1.12 → 1.13.
 - **Uscita:** una giornata intera gestita solo dall'app (cattura, smistamento manuale, completamento).
 
@@ -485,7 +485,7 @@ routine, collegamento con i giorni di allenamento, strumenti per l'assistente.
 | [0013](adr/0013-eliminazione-aree-vuote.md) | Eliminazione delle aree solo se vuote | Policy e permesso di delete su `areas`; un'area usata da task o note la rifiuta la chiave esterna, l'app conta e spiega; l'archiviazione resta |
 | [0014](adr/0014-tipo-e-stato-delle-note.md) | Tipo e stato delle note separati | `kind` (Idea, Risorsa, Appunto) e `status` ridotto ad Attiva/Archiviata; migrazione nuova, righe esistenti → Idea attiva |
 | [0015](adr/0015-task-saltati-e-note-abbandonate.md) | Task saltati e note abbandonate | Valori `skipped` e `abandoned` aggiunti agli enum, motivo facoltativo per tabella cancellato dal trigger quando lo stato cambia; stati chiusi, fuori dalle liste predefinite |
-| [0016](adr/0016-note-senza-archivio.md) | Note senza archivio | Stato delle note solo Attiva/Abbandonata; le archiviate diventano abbandonate; tipo cambiato in `note_kind` prima del `db push`; le aree tengono l'archivio |
+| [0016](adr/0016-note-senza-archivio.md) | Note senza archivio | Stato delle note solo Attiva/Abbandonata; le archiviate diventano abbandonate; tipo sostituito in una migrazione nuova (`note_kind` è già nel cloud); le aree tengono l'archivio |
 
 ## 7. Domande aperte
 
